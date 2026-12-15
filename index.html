@@ -1646,7 +1646,11 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
       const [currentUser, setCurrentUser] = __roUi(() => { try { return JSON.parse(localStorage.getItem("ppcwd_pilot_user") || "null"); } catch { return null; } });
       const [loginName, setLoginName] = useState("");
       const [loginRole, setLoginRole] = useState("Technician");
+      const [loginPassword, setLoginPassword] = useState("");
+      const [loginError, setLoginError] = useState("");
       const [auditLog, setAuditLog] = __roUi(() => { try { return JSON.parse(localStorage.getItem("ppcwd_audit") || "[]"); } catch { return []; } });
+      // Admin-only authority: any restored non-Admin session is forced read-only (only Admin may edit/delete/modify records)
+      React.useEffect(() => { if (currentUser && currentUser.role !== "Admin") setReadOnly(true); }, [currentUser]);
       const [showTransfer, setShowTransfer] = useState(false);
       const [showConfig, setShowConfig] = useState(false);
       const [cfgDraft, setCfgDraft] = useState(() => ({ low: HOUR_THRESHOLDS.low, medium: HOUR_THRESHOLDS.medium, high: HOUR_THRESHOLDS.high, overhaulCost: ((JSON.parse(localStorage.getItem("ppcwd_config") || "{}").overhaulCost) || 200000) }));
@@ -1675,8 +1679,8 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
         if (readOnly) document.body.classList.add('read-only-mode');
         else document.body.classList.remove('read-only-mode');
         try { localStorage.setItem("ppcwd_readonly", readOnly ? "1" : "0"); } catch {}
-        window.__setReadOnly=window.__PPCWD_VIEW_ONLY__?function(){}:setReadOnly;
-        window.__PPCWD_MANUAL_SAVE__ = function(gensetId, entries) { try { setManualPmLog(function(prev){ var n={}; for(var k in prev){ n[k]=prev[k]; } n[gensetId]=entries; return n; }); } catch(e){} };
+        window.__setReadOnly=window.__PPCWD_VIEW_ONLY__?function(){}:function(v){ if(v===false){ try{ const u=JSON.parse(localStorage.getItem("ppcwd_pilot_user")||"null"); if(!u||u.role!=="Admin") return; }catch(e){ return; } } setReadOnly(v); };
+        window.__PPCWD_MANUAL_SAVE__ = function(gensetId, entries) { try { const u=JSON.parse(localStorage.getItem("ppcwd_pilot_user")||"null"); if(!u||u.role!=="Admin"||window.__PPCWD_VIEW_ONLY__) return; setManualPmLog(function(prev){ var n={}; for(var k in prev){ n[k]=prev[k]; } n[gensetId]=entries; return n; }); } catch(e){} };
       }, [readOnly]);
 
       // ─── Auto-Save with indicator ─────────────────────────────────────────
@@ -1790,12 +1794,28 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
           setAuditLog(next);
         } catch {}
       }
+      // Only the Admin (password-gated sign-in) may add, edit, delete or modify records
+      function requireAdmin(what) {
+        if (window.__PPCWD_VIEW_ONLY__ || readOnly || !(currentUser && currentUser.role === "Admin")) { showToast("Only the Admin can " + (what || "modify records") + ". Sign in as Admin to continue.", "warn"); return false; }
+        return true;
+      }
       function doPilotLogin() {
+        if (loginRole === "Admin" && (loginPassword || "") !== "14344") {
+          setLoginError("Incorrect Admin password. Only the Admin can add, edit, delete or modify records.");
+          try {
+            const entry = { at: new Date().toISOString(), user: ((loginName || "").trim() || "Admin") + " (Admin)", action: "SIGN-IN FAILED", detail: "Wrong Admin password" };
+            const next = [entry, ...JSON.parse(localStorage.getItem("ppcwd_audit") || "[]")].slice(0, 500);
+            localStorage.setItem("ppcwd_audit", JSON.stringify(next));
+          } catch {}
+          return;
+        }
+        setLoginError("");
         const name = (loginName || "").trim() || loginRole;
         const u = { name, role: loginRole, at: new Date().toISOString() };
         try { localStorage.setItem("ppcwd_pilot_user", JSON.stringify(u)); } catch {}
         setCurrentUser(u);
-        if (loginRole === "Auditor" || loginRole === "Manager") setReadOnly(true); else setReadOnly(false); setView(loginRole === "Technician" ? "pm" : "dashboard"); setListLayout(loginRole === "Technician" ? "cards" : (window.innerWidth < 760 ? "cards" : "table"));
+        setLoginPassword("");
+        if (loginRole === "Admin") setReadOnly(false); else setReadOnly(true); setView(loginRole === "Technician" ? "pm" : "dashboard"); setListLayout(loginRole === "Technician" ? "cards" : (window.innerWidth < 760 ? "cards" : "table"));
         try {
           const entry = { at: new Date().toISOString(), user: name + " (" + loginRole + ")", action: "SIGN-IN", detail: name + " as " + loginRole };
           const next = [entry, ...JSON.parse(localStorage.getItem("ppcwd_audit") || "[]")].slice(0, 500);
@@ -1851,7 +1871,7 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
       }
       async function deleteSpare(id) {
         if (window.__PPCWD_VIEW_ONLY__ || readOnly) return;
-        if (currentUser && currentUser.role === "Technician") { showToast("Technicians cannot delete spares in the pilot. Ask an Engineer.", "warn"); return; }
+        if (!(currentUser && currentUser.role === "Admin")) { showToast("Only the Admin can delete spare items.", "warn"); return; }
         const sp = spares.find(s => s.id === id);
         const ok = await showConfirm({ title: "Delete Spare Item", message: "Delete " + (sp ? sp.name : id) + " from inventory?", detail: "This does not affect past repair records that used this item.", confirmLabel: "Delete" });
         if (!ok) return;
@@ -1901,7 +1921,7 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
 
       function saveConfig() {
 
-        if (window.__PPCWD_VIEW_ONLY__ || readOnly) { showToast("Read-only: sign in as Engineer/Technician to change settings.", "warn"); return; }
+        if (window.__PPCWD_VIEW_ONLY__ || readOnly) { showToast("Read-only: sign in as Admin to change settings.", "warn"); return; }
 
         const low = parseInt(cfgDraft.low, 10), medium = parseInt(cfgDraft.medium, 10), high = parseInt(cfgDraft.high, 10);
 
@@ -2013,7 +2033,7 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
         else { setSortKey(key); setSortAsc(true); }
       }, [sortKey]);
 
-      function saveInlineHours(id, val) {if(window.__PPCWD_VIEW_ONLY__)return;
+      function saveInlineHours(id, val) {if(window.__PPCWD_VIEW_ONLY__||readOnly)return;
         const hrs = parseFloat(val);
         if (!isNaN(hrs) && hrs >= 0) {
           const date = new Date().toISOString().split("T")[0];
@@ -2030,7 +2050,7 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
       const openEdit   = React.useCallback((row) => {if(window.__PPCWD_VIEW_ONLY__)return; setEditForm({ ...row }); setView("edit"); }, []);
       const openAdd = React.useCallback(() => {if(window.__PPCWD_VIEW_ONLY__)return; setEditForm({ id: "", location: "", engineModel: "", engineSerial: "", engineMaker: "", altVoltage: "", altKva: "", altMaker: "", runningHours: "", fuelConsumption: "", oilConsumption: "", fuelTankCapacity: "", status: "Operational", notes: "", dateBooked: "", acquisitionCost: "", usefulLife: "", fullyDepreciated: false }); setView("add"); }, []);
 
-      function saveRecord() {if(window.__PPCWD_VIEW_ONLY__)return;
+      function saveRecord() {if(window.__PPCWD_VIEW_ONLY__||readOnly)return;
         const trimmedId = (editForm.id || "").trim();
         if (!trimmedId) { showToast("Genset ID is required.", "warn"); return; }
         const rec = { ...editForm, id: trimmedId, runningHours: editForm.runningHours === "" ? null : parseFloat(editForm.runningHours) };
@@ -2045,7 +2065,7 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
         setView("table");
       }
 
-      async function deleteRecord(id) {if(window.__PPCWD_VIEW_ONLY__)return; if (currentUser && currentUser.role === "Technician") { showToast("Technicians cannot delete units in the pilot. Ask an Engineer.", "warn"); return; }
+      async function deleteRecord(id) {if(window.__PPCWD_VIEW_ONLY__||!requireAdmin("delete genset records"))return;
         const ok = await showConfirm({ title: "Delete Genset", message: `Delete ${id} from the database?`, detail: "This will also remove all associated repair records, PM schedules, hours log and manual entries. This cannot be undone.", confirmLabel: "Delete" });
         if (!ok) return;
         setData(prev => prev.filter(d => d.id !== id));
@@ -2075,7 +2095,7 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
           dateAcquired: f.dateAcquired || (u && u.dateBooked) || "",
           acquisitionCost: (f.acquisitionCost === "" || f.acquisitionCost == null) ? ((u && u.acquisitionCost) || "") : f.acquisitionCost }));
       }
-      function saveRup() {if(window.__PPCWD_VIEW_ONLY__)return;
+      function saveRup() {if(window.__PPCWD_VIEW_ONLY__||readOnly)return;
         const f = rupForm; if (!f) return;
         const id = String(f.id || "").trim();
         if (!id) { showToast("Select the genset being returned.", "warn"); return; }
@@ -2092,6 +2112,7 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
         setRupForm(null); setRupOpenId(id);
       }
       async function restoreFromRup(id) {
+        if (!requireAdmin("restore units from RUP")) return;
         const ok = await showConfirm({ title: "Restore to Fleet", message: `Remove the RUP classification from ${id}?`,
           detail: "The genset will be counted again in fleet totals, status counts, analytics and the PM schedule. Its RUP record details will be removed; the genset's own data is not deleted.",
           confirmLabel: "Restore", danger: false });
@@ -2402,7 +2423,7 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
         });
       }
 
-      function saveRepair(gensetId) {if(window.__PPCWD_VIEW_ONLY__)return;
+      function saveRepair(gensetId) {if(window.__PPCWD_VIEW_ONLY__||readOnly)return;
         if (!repairForm.date) { showToast("Repair date is required.", "warn"); return; }
         if (!repairForm.description?.trim()) { showToast("Description is required.", "warn"); return; }
         setRepairHistory(prev => {
@@ -2424,14 +2445,14 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
         showToast(editRepairId ? "Repair record updated" : "Repair record saved"); logAudit(editRepairId ? "EDIT REPAIR" : "ADD REPAIR", gensetId);
       }
 
-      async function deleteRepair(gensetId, repairId) {if(window.__PPCWD_VIEW_ONLY__)return; if (currentUser && currentUser.role === "Technician") { showToast("Technicians cannot delete records in the pilot. Ask an Engineer.", "warn"); return; }
+      async function deleteRepair(gensetId, repairId) {if(window.__PPCWD_VIEW_ONLY__||!requireAdmin("delete repair records"))return;
         const ok = await showConfirm({ title: "Delete Repair Record", message: "Delete this repair record?", detail: "This action cannot be undone.", confirmLabel: "Delete" });
         if (!ok) return;
         setRepairHistory(prev => ({ ...prev, [gensetId]: (prev[gensetId] || []).filter(r => r.id !== repairId) }));
         showToast("Repair record deleted", "warn"); logAudit("DELETE REPAIR", gensetId + " " + repairId);
       }
 
-      async function deleteAllRepairsForUnit(gensetId) {if(window.__PPCWD_VIEW_ONLY__)return;
+      async function deleteAllRepairsForUnit(gensetId) {if(window.__PPCWD_VIEW_ONLY__||!requireAdmin("delete repair records"))return;
         const count = (repairHistory[gensetId] || []).length;
         if (!count) return;
         const ok = await showConfirm({ title: "Delete All Repairs", message: `Delete ALL ${count} repair record${count !== 1 ? "s" : ""} for ${gensetId}?`, detail: "This permanently removes the entire repair history for this unit and cannot be undone.", confirmLabel: `Delete ${count} Record${count !== 1 ? "s" : ""}` });
@@ -2440,7 +2461,7 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
         showToast(`All repairs for ${gensetId} deleted`, "warn");
       }
 
-      async function deleteAllRepairsGlobal() {if(window.__PPCWD_VIEW_ONLY__)return;
+      async function deleteAllRepairsGlobal() {if(window.__PPCWD_VIEW_ONLY__||!requireAdmin("delete repair records"))return;
         const total = allRepairs.length;
         if (!total) return;
         const ok = await showConfirm({ title: "Clear All Repair History", message: `Delete ALL ${total} repair records across ALL gensets?`, detail: "This permanently clears the entire repair history database and cannot be undone.", confirmLabel: `Delete All ${total} Records` });
@@ -2449,7 +2470,7 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
         showToast("All repair history cleared", "warn");
       }
 
-      async function deleteFilteredRepairs() {if(window.__PPCWD_VIEW_ONLY__)return;
+      async function deleteFilteredRepairs() {if(window.__PPCWD_VIEW_ONLY__||!requireAdmin("delete repair records"))return;
         const count = filteredRepairs.length;
         if (!count) return;
         const ok = await showConfirm({ title: "Delete Filtered Records", message: `Delete these ${count} filtered repair record${count !== 1 ? "s" : ""}?`, detail: "Only the currently filtered records will be deleted. This cannot be undone.", confirmLabel: `Delete ${count} Record${count !== 1 ? "s" : ""}` });
@@ -2596,6 +2617,7 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
       }
 
       function savePm(gensetId) {
+        if (window.__PPCWD_VIEW_ONLY__ || readOnly) return;
         if (!pmForm.intervalHours || pmForm.intervalHours <= 0) { showToast("PM interval must be greater than 0.", "warn"); return; }
         if (pmForm.lastPMHours === "" || isNaN(parseFloat(pmForm.lastPMHours))) { showToast("Last PM hours is required.", "warn"); return; }
         setPmSchedules(prev => ({ ...prev, [gensetId]: { intervalHours: pmForm.intervalHours, lastPMHours: parseFloat(pmForm.lastPMHours) || 0, lastPMDate: pmForm.lastPMDate, notes: pmForm.notes, calendarDays: pmForm.calendarDays ? (parseInt(pmForm.calendarDays, 10) || 0) : 0 } }));
@@ -2604,6 +2626,7 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
       }
 
       async function deletePm(gensetId) {
+        if (!requireAdmin("delete PM schedules")) return;
         const ok = await showConfirm({ title: "Remove PM Schedule", message: `Remove PM schedule for ${gensetId}?`, detail: "The unit's maintenance interval and history will be cleared. This cannot be undone.", confirmLabel: "Remove Schedule" });
         if (ok) {
           setPmSchedules(prev => { const n = {...prev}; delete n[gensetId]; return n; });
@@ -2611,7 +2634,7 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
         }
       }
 
-      function markPmDone(gensetId, currentHours, tierHours) {if(window.__PPCWD_VIEW_ONLY__)return;
+      function markPmDone(gensetId, currentHours, tierHours) {if(window.__PPCWD_VIEW_ONLY__||readOnly)return;
         const today = new Date().toISOString().split("T")[0];
         setPmSchedules(prev => {
           const existing = prev[gensetId] || {};
@@ -2724,7 +2747,7 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
         };
       }
 
-      async function addHoursReading(gensetId, date, hours, note) {if(window.__PPCWD_VIEW_ONLY__)return;
+      async function addHoursReading(gensetId, date, hours, note) {if(window.__PPCWD_VIEW_ONLY__||readOnly)return;
         if (!gensetId || !date || !hours) return false;
         const hrs = parseFloat(hours);
 
@@ -3109,7 +3132,7 @@ function exportAsJSON() {
       }
 
       // Import phone entries: MERGES PM / repair / hour entries logged on the phone. Nothing is overwritten; duplicates are skipped.
-      function importPhoneEntries(file, done) {if(window.__PPCWD_VIEW_ONLY__)return;
+      function importPhoneEntries(file, done) {if(window.__PPCWD_VIEW_ONLY__||readOnly)return;
         const fail = (message, detail) => showConfirm({ title: "Import Failed", message, detail: detail || "Nothing was changed.", confirmLabel: "OK", danger: true });
         if (!file) { if (done) done(); return; }
         const reader = new FileReader();
@@ -3178,7 +3201,7 @@ function exportAsJSON() {
         reader.readAsText(file);
       }
 
-      function importData(file, done) {if(window.__PPCWD_VIEW_ONLY__)return;
+      function importData(file, done) {if(window.__PPCWD_VIEW_ONLY__||readOnly)return;
         const fail = (message, detail) =>
           showConfirm({ title: "Import Failed", message, detail: detail || "Nothing was changed.", confirmLabel: "OK", danger: true });
         if (!file) { if (done) done(); return; }
@@ -3302,7 +3325,7 @@ function exportAsJSON() {
       };
 
       // ─── INSPECTION REPORT SAVE ──────────────────────────────────────────────
-      const saveInspectionReport = () => {if(window.__PPCWD_VIEW_ONLY__)return;
+      const saveInspectionReport = () => {if(window.__PPCWD_VIEW_ONLY__||readOnly)return;
         if (!inspModal) return;
         const uid = inspModal.unit.id;
         const record = {
@@ -3318,7 +3341,7 @@ function exportAsJSON() {
         showToast("Inspection report saved for " + uid);
       };
 
-      const deleteInspectionReport = async (gensetId, reportId, reportDate) => {if(window.__PPCWD_VIEW_ONLY__)return;
+      const deleteInspectionReport = async (gensetId, reportId, reportDate) => {if(window.__PPCWD_VIEW_ONLY__||!requireAdmin("delete inspection reports"))return;
         const ok = await showConfirm({
           title:        "Delete Inspection Report",
           message:      `Delete inspection report dated ${reportDate || "unknown date"} for ${gensetId}?`,
@@ -4702,12 +4725,19 @@ ${unit ? `
               <input autoFocus value={loginName} onChange={e => setLoginName(e.target.value)} placeholder="e.g. J. Santos" style={{ ...inputStyle, marginBottom: 14 }} />
               <label style={labelStyle}>Role</label>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 20 }}>
-                {["Technician", "Engineer", "Manager", "Auditor"].map(r => (
-                  <button key={r} type="button" onClick={() => setLoginRole(r)} style={{ padding: "8px 14px", borderRadius: 8, fontWeight: 700, cursor: "pointer", border: "1px solid " + (loginRole === r ? "#4db8e8" : "var(--border)"), background: loginRole === r ? "#1e3a4a" : "transparent", color: loginRole === r ? "#4db8e8" : "var(--muted)" }}>{r}</button>
+                {["Technician", "Engineer", "Manager", "Auditor", "Admin"].map(r => (
+                  <button key={r} type="button" onClick={() => { setLoginRole(r); setLoginError(""); }} style={{ padding: "8px 14px", borderRadius: 8, fontWeight: 700, cursor: "pointer", border: "1px solid " + (loginRole === r ? "#4db8e8" : "var(--border)"), background: loginRole === r ? "#1e3a4a" : "transparent", color: loginRole === r ? "#4db8e8" : "var(--muted)" }}>{r}</button>
                 ))}
               </div>
+              {loginRole === "Admin" && (
+                <>
+                  <label style={labelStyle}>Admin password</label>
+                  <input type="password" inputMode="numeric" autoComplete="current-password" autoFocus value={loginPassword} onChange={e => { setLoginPassword(e.target.value); setLoginError(""); }} onKeyDown={e => { if (e.key === "Enter") doPilotLogin(); }} placeholder="Enter Admin password" style={{ ...inputStyle, marginBottom: 14 }} />
+                </>
+              )}
+              {loginError && <div style={{ fontSize: 12, fontWeight: 700, color: "#ef4444", background: "rgba(239,68,68,.1)", border: "1px solid rgba(239,68,68,.4)", borderRadius: 8, padding: "9px 12px", marginBottom: 14 }}>⚠ {loginError}</div>}
               <button type="button" onClick={doPilotLogin} style={{ width: "100%", padding: "12px", borderRadius: 9, border: "none", background: "#f5c518", color: "#111", fontWeight: 800, fontSize: 14, cursor: "pointer" }}>SIGN IN</button>
-              <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 12 }}>Auditor and Manager sign in read-only. Technicians cannot delete records. All sign-ins are recorded in the audit log.</div>
+              <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 12 }}>Only the Admin (password required) can add, edit, delete or modify records. All other roles are view-only. All sign-ins are recorded in the audit log.</div>
             </div>
           </div>
         );
@@ -5163,6 +5193,7 @@ ${unit ? `
                     <button className="btn" onClick={() => setTechListModalOpen(false)}
                       style={{ background: "transparent", color: "#64748b", border: "1px solid #1e293b" }}>CANCEL</button>
                     <button className="btn" onClick={() => {
+                      if (readOnly) return;
                       setTechnicianList(techListDraft);
                       setTechListModalOpen(false);
                       setTechSearch("");
