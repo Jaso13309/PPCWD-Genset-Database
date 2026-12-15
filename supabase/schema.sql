@@ -19,6 +19,11 @@ create table if not exists public.ppcwd_state (
 
 alter table public.ppcwd_state enable row level security;
 
+-- Table privileges (required on new Supabase projects — RLS policies alone are not enough)
+grant select on public.ppcwd_state to anon;
+grant select, insert, update, delete on public.ppcwd_state to authenticated;
+grant select, insert, update, delete on public.ppcwd_state to service_role;
+
 drop policy if exists "ppcwd public read" on public.ppcwd_state;
 create policy "ppcwd public read"
   on public.ppcwd_state
