@@ -2205,100 +2205,217 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
       function printBoardPack() {
 
         const today = new Date().toLocaleDateString("en-PH", { year: "numeric", month: "long", day: "numeric" });
-
+        const nowYear = String(new Date().getFullYear());
         const act = data;
+        const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+        const num = v => { const n = parseFloat(String(v == null ? "" : v).replace(/,/g, "")); return isNaN(n) ? 0 : n; };
+        const fmt = n => Math.round(n || 0).toLocaleString("en-PH");
+        const peso = n => "\u20b1" + fmt(n || 0);
+        const pctOf = (n, d) => d ? Math.round(n / d * 100) : 0;
+        const kvaOf = d => num(d.altKva);
+        let estCost = 200000;
+        try { const c = JSON.parse(localStorage.getItem("ppcwd_config") || "{}"); if (c.overhaulCost) estCost = parseInt(c.overhaulCost, 10) || 200000; } catch {}
 
-        const crit = act.filter(d => d.runningHours !== null && d.runningHours !== undefined && d.runningHours >= HOUR_THRESHOLDS.high).sort((a, b) => b.runningHours - a.runningHours);
+        // ── Fleet position ──
+        const byStatus = { op: 0, rep: 0, sb: 0, decom: 0, other: 0 };
+        act.forEach(d => {
+          const s = d.status || "Operational";
+          if (s === "Operational") byStatus.op++; else if (s === "Under Repair") byStatus.rep++;
+          else if (s === "Standby") byStatus.sb++; else if (s === "Decommissioned") byStatus.decom++; else byStatus.other++;
+        });
+        const totalKva = act.reduce((s, d) => s + kvaOf(d), 0);
+        const offlineKva = act.filter(d => d.status === "Under Repair" || d.status === "Decommissioned").reduce((s, d) => s + kvaOf(d), 0);
+        const onlineKva = totalKva - offlineKva;
+        const rupCount = Object.keys(rupRecords || {}).length;
+        const withHrs = act.filter(d => d.runningHours !== null && d.runningHours !== undefined && d.runningHours !== "");
+        const noRead = act.filter(d => d.runningHours === null || d.runningHours === undefined || d.runningHours === "");
+        const avgHrs = withHrs.length ? Math.round(withHrs.reduce((s, d) => s + num(d.runningHours), 0) / withHrs.length) : 0;
+        const crit = act.filter(d => num(d.runningHours) >= HOUR_THRESHOLDS.high && d.runningHours != null && d.runningHours !== "").sort((a, b) => num(b.runningHours) - num(a.runningHours));
+        const watch = act.filter(d => { const h = num(d.runningHours); return d.runningHours != null && d.runningHours !== "" && h >= HOUR_THRESHOLDS.medium && h < HOUR_THRESHOLDS.high; }).sort((a, b) => num(b.runningHours) - num(a.runningHours));
+        const underRepair = act.filter(d => d.status === "Under Repair").sort((a, b) => String(a.id).localeCompare(String(b.id)));
 
-        const watch = act.filter(d => d.runningHours !== null && d.runningHours !== undefined && d.runningHours >= HOUR_THRESHOLDS.medium && d.runningHours < HOUR_THRESHOLDS.high).sort((a, b) => b.runningHours - a.runningHours);
+        // ── PM position ──
+        const pmRows = act.map(d => ({ d, st: getPmStatus(d.id, d.runningHours), hasSched: !!pmSchedules[d.id] }));
+        const withSched = pmRows.filter(x => x.hasSched);
+        // PM risk counts follow the dashboard definition: units under repair / decommissioned are already out of service, so their PM due dates are not counted as fleet PM exposure.
+        const pmEligible = x => x.d.status !== "Under Repair" && x.d.status !== "Decommissioned";
+        const overdueList = pmRows.filter(x => pmEligible(x) && x.st && x.st.label === "OVERDUE").sort((a, b) => (a.st.hoursRemaining ?? 0) - (b.st.hoursRemaining ?? 0));
+        const dueSoonList = pmRows.filter(x => pmEligible(x) && x.st && x.st.label === "DUE SOON").sort((a, b) => (a.st.hoursRemaining ?? 0) - (b.st.hoursRemaining ?? 0));
+        const pmOkCount = withSched.filter(x => pmEligible(x) && x.st && !x.st.urgent).length;
+        const noSched = act.filter(d => !pmSchedules[d.id]);
 
-        const noRead = act.filter(d => d.runningHours === null || d.runningHours === undefined);
-
-        const withHrs = act.filter(d => d.runningHours !== null && d.runningHours !== undefined);
-
-        const avgHrs = withHrs.length ? Math.round(withHrs.reduce((s, d) => s + d.runningHours, 0) / withHrs.length) : 0;
-
-        const opCount = act.filter(d => !d.status || d.status === "Operational").length;
-
-        const allR = Object.values(repairHistory || {}).flat();
-
-        const totalCost = allR.reduce((s, r) => s + (parseFloat(r.cost) || 0), 0);
-
+        // ── Money (active fleet repair records) ──
+        const actIds = new Set(act.map(d => d.id));
+        const allR = [];
+        Object.entries(repairHistory || {}).forEach(([gid, rs]) => { if (actIds.has(gid)) (rs || []).forEach(r => allR.push({ ...r, _gid: gid })); });
+        const totalCost = allR.reduce((s, r) => s + num(r.cost), 0);
+        const yearCost = allR.filter(r => String(r.date || "").slice(0, 4) === nowYear).reduce((s, r) => s + num(r.cost), 0);
         const byType = {};
+        allR.forEach(r => { const t = r.type || "Other"; byType[t] = byType[t] || { cost: 0, count: 0 }; byType[t].cost += num(r.cost); byType[t].count++; });
+        const byYear = {};
+        allR.forEach(r => { const y = String(r.date || "").slice(0, 4); if (/^\d{4}$/.test(y)) byYear[y] = (byYear[y] || 0) + num(r.cost); });
+        const byUnit = {};
+        allR.forEach(r => { const u = byUnit[r._gid] || (byUnit[r._gid] = { cost: 0, count: 0, last: "" }); u.cost += num(r.cost); u.count++; if (String(r.date || "") > u.last) u.last = r.date; });
+        const topCostly = Object.entries(byUnit).sort((a, b) => b[1].cost - a[1].cost).slice(0, 5);
 
-        allR.forEach(r => { const t = r.type || "Other"; byType[t] = (byType[t] || 0) + (parseFloat(r.cost) || 0); });
+        // ── Composition ──
+        const countBy = keyFn => { const m = {}; act.forEach(d => { const k = keyFn(d) || "—"; m[k] = (m[k] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+        const topLoc = countBy(d => d.location).slice(0, 6);
+        const topMaker = countBy(d => d.engineMaker).slice(0, 6);
+        const largest = [...act].sort((a, b) => kvaOf(b) - kvaOf(a)).slice(0, 5);
+        const kvaBands = [[0, 50, "< 50 kVA"], [50, 100, "50–100 kVA"], [100, 250, "101–250 kVA"], [250, 500, "251–500 kVA"], [500, Infinity, "> 500 kVA"]].map(([lo, hi, lab]) => ({ lab, n: act.filter(d => kvaOf(d) >= lo && kvaOf(d) < hi).length }));
 
-        const pmIds = act.filter(d => pmSchedules[d.id]).map(d => d.id);
+        // ── Data quality / spares ──
+        const lowSpares = (spares || []).filter(s => (parseInt(s.qty, 10) || 0) <= (parseInt(s.min, 10) || 0));
+        const noInspCount = act.filter(d => !((inspectionReports || {})[d.id] || []).length).length;
 
-        const overdue = act.filter(d => pmSchedules[d.id] && getPmStatus(d.id, d.runningHours)?.urgent);
+        const pastOverhaul = u => {
+          const ov = (repairHistory[u.id] || []).filter(r => r.type === "Overhaul" || /overhaul/i.test(r.description || ""));
+          return ov.length ? { n: ov.length, cost: ov.reduce((s, r) => s + num(r.cost), 0), last: ov.map(r => r.date).sort().slice(-1)[0] } : null;
+        };
+        const monthsToCrit = u => {
+          try { const a = getAvgDailyHours(u.id); if (!a || a <= 0) return null; const m = Math.round((HOUR_THRESHOLDS.high - num(u.runningHours)) / a / 30.44); return m >= 0 ? m : 0; } catch (e) { return null; }
+        };
 
-        const esc = s => String(s == null ? "" : s);
+        const reserveCrit = crit.length * estCost;
+        const watchExposure = watch.length * estCost;
 
-        const kpi = (lab, val, sub) => `<div style="background:#f8fafc;border:1px solid #cbd5e1;border-top:4px solid #1a3a5c;padding:10px 12px;flex:1"><div style="font-size:9px;color:#555;letter-spacing:1px">${lab}</div><div style="font-size:20px;font-weight:700">${val}</div><div style="font-size:9px;color:#555">${sub}</div></div>`;
+        const bar = (val, max) => `<div class="bar"><i style="width:${max ? Math.max(2, Math.round(val / max * 100)) : 0}%"></i></div>`;
+        const kpi = (lab, val, sub, accent) => `<div class="kpi${accent ? " k-" + accent : ""}"><div class="kl">${lab}</div><div class="kv2">${val}</div><div class="ks">${sub}</div></div>`;
+        const tbl = (head, body, emptyMsg) => `<table><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="9">${emptyMsg || "None"}</td></tr>`}</tbody></table>`;
+        const unitRows = list => list.map(d => `<tr><td><b>${esc(d.id)}</b></td><td>${esc(d.location || "—")}</td><td>${esc((d.engineMaker || "") + " " + (d.engineModel || ""))}</td><td style="text-align:right">${esc(d.altKva || "—")}</td><td style="text-align:right;font-weight:600">${d.runningHours != null && d.runningHours !== "" ? fmt(num(d.runningHours)) : "—"}</td><td>${esc(d.status || "Operational")}</td></tr>`).join("");
+        const maxTypeCost = Math.max(0, ...Object.values(byType).map(x => x.cost));
+        const typeRows = Object.entries(byType).sort((a, b) => b[1].cost - a[1].cost).map(([t, x]) => `<tr><td style="width:26%">${esc(t)}</td><td style="width:16%;text-align:right">${x.count} rec.</td><td style="width:38%">${bar(x.cost, maxTypeCost)}</td><td style="width:20%;text-align:right"><b>${peso(x.cost)}</b> (${pctOf(x.cost, totalCost)}%)</td></tr>`).join("");
+        const maxYearCost = Math.max(0, ...Object.values(byYear));
+        const yearRows = Object.entries(byYear).sort((a, b) => a[0].localeCompare(b[0])).map(([y, c]) => `<tr><td style="width:16%"><b>${esc(y)}</b>${y === nowYear ? " (YTD)" : ""}</td><td style="width:52%">${bar(c, maxYearCost)}</td><td style="width:32%;text-align:right"><b>${peso(c)}</b></td></tr>`).join("");
+        const overdueRows = [...overdueList, ...dueSoonList].slice(0, 12).map(x => `<tr><td><b>${esc(x.d.id)}</b></td><td>${esc(x.d.location || "—")}</td><td>${esc(x.st.tier || x.st.label)}</td><td style="text-align:right">${x.st.hoursRemaining != null && x.st.hoursRemaining < 0 ? `<b style="color:#b91c1c">${fmt(-x.st.hoursRemaining)} hrs overdue</b>` : `${fmt(x.st.hoursRemaining || 0)} hrs left`}</td><td style="text-align:right">${esc(x.d.altKva || "—")}</td></tr>`).join("");
+        const critRows = crit.map(d => { const po = pastOverhaul(d); return `<tr><td><b>${esc(d.id)}</b></td><td>${esc(d.location || "—")}</td><td>${esc((d.engineMaker || "") + " " + (d.engineModel || ""))}</td><td style="text-align:right">${esc(d.altKva || "—")}</td><td style="text-align:right;font-weight:600">${fmt(num(d.runningHours))}</td><td>${po ? po.n + " (${peso(po.cost)}, last " + esc(po.last || "-") + ")" : "None recorded"}</td><td style="text-align:right">${peso(estCost)}</td></tr>`; }).join("");
+        const watchRows = watch.slice(0, 12).map(d => { const mc = monthsToCrit(d); const mcTxt = mc == null ? "—" : (mc > 120 ? "&gt;10 yrs" : mc >= 12 ? "~" + Math.round(mc / 12) + " yrs" : "~" + mc + " mo"); return `<tr><td><b>${esc(d.id)}</b></td><td>${esc(d.location || "—")}</td><td>${esc((d.engineMaker || "") + " " + (d.engineModel || ""))}</td><td style="text-align:right">${esc(d.altKva || "—")}</td><td style="text-align:right;font-weight:600">${fmt(num(d.runningHours))}</td><td style="text-align:right">${fmt(HOUR_THRESHOLDS.high - num(d.runningHours))}</td><td style="text-align:right">${mcTxt}</td></tr>`; }).join("");
+        const topCostRows = topCostly.map(([gid, x]) => { const u = act.find(d => d.id === gid) || {}; return `<tr><td><b>${esc(gid)}</b></td><td>${esc(u.location || "—")}</td><td style="text-align:right">${x.count}</td><td style="text-align:right">${esc(x.last || "—")}</td><td style="text-align:right"><b>${peso(x.cost)}</b></td></tr>`; }).join("");
 
-        const rows = list => list.map(d => `<tr><td><b>${esc(d.id)}</b></td><td>${esc(d.location||"-")}</td><td>${esc(d.engineMaker||"")} ${esc(d.engineModel||"")}</td><td>${esc(d.altKva||"-")}</td><td style="text-align:right;font-weight:600">${d.runningHours!==null&&d.runningHours!==undefined?Math.round(d.runningHours).toLocaleString():"-"}</td></tr>`).join("");
+        const bluf = `PPCWD operates <b>${act.length} active generator sets</b> (${rupCount} RUP units excluded), of which <b>${pctOf(byStatus.op, act.length)}% are operational</b> and <b>${fmt(onlineKva)} of ${fmt(totalKva)} kVA</b> is online. <b>${byStatus.rep}</b> unit(s) are under repair and <b>${overdueList.length}</b> are overdue for preventive maintenance${dueSoonList.length ? `, with <b>${dueSoonList.length}</b> more due soon` : ""}. <b>${crit.length}</b> unit(s) have reached critical running hours (≥ ${fmt(HOUR_THRESHOLDS.high)} hrs) representing an estimated overhaul exposure of <b>${peso(reserveCrit)}</b>. Recorded maintenance spend on the active fleet totals <b>${peso(totalCost)}</b> (${peso(yearCost)} in ${nowYear}).`;
 
-        const html = `<!DOCTYPE html><html><head><title>PPCWD Genset Board Pack</title><style>${PRINT_CSS_SHARED}</style></head><body>
+        const css = `
+          .bp-band{background:#0d3f5f;color:#fff;padding:16px 18px;border-bottom:4px solid #f5c518;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+          .bp-band h1{font-size:18px;margin:0} .bp-band h2{color:#cfe3f5;font-size:12px;margin:4px 0 8px}
+          .bp-pill{display:inline-block;border:1px solid #f5c518;color:#f5c518;border-radius:10px;padding:1px 8px;font-size:9px;font-weight:700;letter-spacing:1px}
+          .kpis{display:flex;gap:8px;margin:12px 0}
+          .kpi{flex:1;border:1px solid #cbd5e1;border-top:4px solid #0d3f5f;padding:8px 10px;background:#fff;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+          .kpi.k-er{border-top-color:#b91c1c}.kpi.k-wn{border-top-color:#f5c518}.kpi.k-ok{border-top-color:#15803d}
+          .kpi .kl{font-size:8.5px;color:#555;letter-spacing:1px;font-weight:700}
+          .kpi .kv2{font-size:19px;font-weight:700;margin:2px 0}
+          .kpi .ks{font-size:9px;color:#555}
+          .bluf{background:#fff8e1;border:1px solid #e8d28a;border-left:5px solid #f5c518;padding:10px 12px;font-size:11px;line-height:1.55;margin-bottom:4px;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+          h1.sec{font-size:13px;margin:16px 0 6px;border-bottom:2px solid #0d3f5f;padding-bottom:3px;page-break-after:avoid}
+          .two{display:flex;gap:14px}.two>div{flex:1}
+          .bar{height:8px;background:#e5e7eb}.bar i{display:block;height:100%;background:#0d3f5f;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+          .note{font-size:10px;color:#444;line-height:1.5}
+          .dec li{margin-bottom:5px;line-height:1.45}
+          tr{page-break-inside:avoid}
+          @page{margin:11mm}
+        `;
 
-        <div class="hdr"><h1>PUERTO PRINCESA CITY WATER DISTRICT</h1><h2>Engineering Services Department &mdash; Genset Fleet Board Pack</h2>
+        const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>PPCWD Genset Fleet — Board Pack (Executive Summary)</title><style>${PRINT_CSS_SHARED}${css}</style></head><body>
 
-        <div style="font-size:9px">CONFIDENTIAL &nbsp;|&nbsp; Prepared for the Board of Directors &nbsp;|&nbsp; As of ${today} &nbsp;|&nbsp; Prepared by: ${esc((currentUser&&currentUser.name)||"Engineering Services")}</div></div>
-
-        <div style="display:flex;gap:10px;margin-bottom:16px">
-
-          ${kpi("ACTIVE FLEET", act.length, Object.keys(rupRecords||{}).length + " RUP excluded")}
-
-          ${kpi("OPERATIONAL", opCount, Math.round(opCount/Math.max(act.length,1)*100) + "% of active")}
-
-          ${kpi("AVG RUNNING HRS", avgHrs.toLocaleString(), withHrs.length + " units with readings")}
-
-          ${kpi("PM COVERAGE", pmIds.length + " / " + act.length, overdue.length + " overdue or due soon")}
-
-          ${kpi("MAINTENANCE COST", "\u20b1" + totalCost.toLocaleString(), allR.length + " repair records")}
-
+        <div class="bp-band">
+          <h1>PUERTO PRINCESA CITY WATER DISTRICT</h1>
+          <h2>Engineering Services Department — Generator Fleet Board Pack</h2>
+          <div style="font-size:9.5px"><span class="bp-pill">CONFIDENTIAL</span>&nbsp;&nbsp; Prepared for the Board of Directors &nbsp;|&nbsp; As of ${today} &nbsp;|&nbsp; Prepared by: ${esc((currentUser && currentUser.name) || "Engineering Services Department")}</div>
         </div>
 
-        <h1 style="font-size:13px;margin:14px 0 6px">Critical-hours units (&ge; ${HOUR_THRESHOLDS.high.toLocaleString()} hrs) &mdash; overhaul watchlist</h1>
+        <h1 class="sec" style="border-bottom:none;margin-top:12px">Bottom line up front</h1>
+        <div class="bluf">${bluf}</div>
 
-        <table><thead><tr><th>Genset</th><th>Location</th><th>Engine</th><th>kVA</th><th style="text-align:right">Running Hrs</th></tr></thead><tbody>
+        <div class="kpis">
+          ${kpi("ACTIVE FLEET", act.length, rupCount + " RUP excluded")}
+          ${kpi("AVAILABILITY", pctOf(byStatus.op, act.length) + "%", byStatus.op + " operational", "ok")}
+          ${kpi("ONLINE CAPACITY", fmt(onlineKva) + " kVA", "of " + fmt(totalKva) + " kVA total")}
+          ${kpi("PM OVERDUE / DUE SOON", (overdueList.length + dueSoonList.length), overdueList.length + " overdue · " + dueSoonList.length + " due soon", overdueList.length ? "er" : "wn")}
+          ${kpi("MAINTENANCE SPEND", peso(totalCost), peso(yearCost) + " in " + nowYear + " · " + allR.length + " records")}
+          ${kpi("OVERHAUL EXPOSURE", peso(reserveCrit), crit.length + " critical × " + peso(estCost), "er")}
+        </div>
 
-        ${crit.length ? rows(crit) : `<tr><td colspan="5">None</td></tr>`}
+        <h1 class="sec">1 &nbsp; Fleet position — what we have and where it stands</h1>
+        <div class="two">
+          <div>
+            ${tbl("<th>Status</th><th style='text-align:right'>Units</th><th style='text-align:right'>Share</th><th style='text-align:right'>kVA</th>",
+              [["Operational", byStatus.op], ["Under Repair", byStatus.rep], ["Standby", byStatus.sb], ["Decommissioned", byStatus.decom], ["Other / unspecified", byStatus.other]].filter(x => x[1] > 0).map(([s, n]) => `<tr><td>${s}</td><td style="text-align:right"><b>${n}</b></td><td style="text-align:right">${pctOf(n, act.length)}%</td><td style="text-align:right">${fmt(act.filter(d => (d.status || "Operational") === s).reduce((sum, d) => sum + kvaOf(d), 0))}</td></tr>`).join("") +
+              `<tr><td><b>Total active</b></td><td style="text-align:right"><b>${act.length}</b></td><td style="text-align:right"><b>100%</b></td><td style="text-align:right"><b>${fmt(totalKva)}</b></td></tr>`)}
+            <p class="note">Capacity offline (under repair / decommissioned): <b>${fmt(offlineKva)} kVA</b>. RUP units are excluded from all fleet figures above and listed in the RUP Register.</p>
+          </div>
+          <div>
+            ${tbl("<th>Largest units</th><th>Location</th><th style='text-align:right'>kVA</th><th>Status</th>",
+              largest.map(d => `<tr><td><b>${esc(d.id)}</b></td><td>${esc(d.location || "—")}</td><td style="text-align:right">${esc(d.altKva || "—")}</td><td>${esc(d.status || "Operational")}</td></tr>`).join(""))}
+            <p class="note">Fleet size mix: ${kvaBands.map(b => `${b.lab}: <b>${b.n}</b>`).join(" · ")}</p>
+          </div>
+        </div>
+        <div class="two">
+          <div>
+            <p style="font-weight:700;margin:8px 0 4px">Units by location (top 6)</p>
+            ${tbl("<th>Location</th><th style='text-align:right'>Units</th>", topLoc.map(([l, n]) => `<tr><td>${esc(l)}</td><td style="text-align:right"><b>${n}</b></td></tr>`).join(""))}
+          </div>
+          <div>
+            <p style="font-weight:700;margin:8px 0 4px">Units by engine make (top 6)</p>
+            ${tbl("<th>Engine make</th><th style='text-align:right'>Units</th>", topMaker.map(([l, n]) => `<tr><td>${esc(l)}</td><td style="text-align:right"><b>${n}</b></td></tr>`).join(""))}
+          </div>
+        </div>
+        <p class="note">Average running hours (units with readings): <b>${fmt(avgHrs)} hrs</b> across ${withHrs.length} units. ${noRead.length ? `<b>${noRead.length} unit(s) have no running-hours reading</b> (${noRead.map(d => esc(d.id)).join(", ")}) — their wear cannot be assessed until meter readings are taken.` : "Every active unit has a running-hours reading."}</p>
 
-        </tbody></table>
+        <h1 class="sec">2 &nbsp; Reliability risks — what needs attention now</h1>
+        <p class="note">PM schedules are recorded for <b>${withSched.length} of ${act.length}</b> active units. Of those, <b>${overdueList.length}</b> are <b>overdue</b>${dueSoonList.length ? ` and <b>${dueSoonList.length}</b> are <b>due soon</b>` : ""}; <b>${pmOkCount}</b> are within their service interval. ${noSched.length ? `<b>${noSched.length} unit(s) have no PM schedule</b> (${noSched.slice(0, 12).map(d => esc(d.id)).join(", ")}${noSched.length > 12 ? ", …" : ""}).` : ""}</p>
+        ${tbl("<th>Genset</th><th>Location</th><th>Service due</th><th style='text-align:right'>Position vs. due</th><th style='text-align:right'>kVA</th>", overdueRows, "No overdue or due-soon units.")}
+        <p style="font-weight:700;margin:10px 0 4px">Units currently under repair (${underRepair.length})</p>
+        ${tbl("<th>Genset</th><th>Location</th><th>Engine</th><th style='text-align:right'>kVA</th><th style='text-align:right'>Running Hrs</th><th>Status</th>", unitRows(underRepair), "None — no units under repair.")}
 
-        <h1 style="font-size:13px;margin:14px 0 6px">High-hours watchlist (${HOUR_THRESHOLDS.medium.toLocaleString()}&ndash;${(HOUR_THRESHOLDS.high-1).toLocaleString()} hrs)</h1>
+        <h1 class="sec">3 &nbsp; Ageing fleet &amp; overhaul horizon — what will need money</h1>
+        <p class="note">Critical = at/above <b>${fmt(HOUR_THRESHOLDS.high)} running hours</b>. Watchlist = ${fmt(HOUR_THRESHOLDS.medium)}–${fmt(HOUR_THRESHOLDS.high - 1)} hrs, approaching critical. Cost basis: <b>${peso(estCost)} per overhaul</b> (Threshold Settings) — a planning placeholder to be replaced by supplier quotations before appropriation. Critical reserve at this basis: <b>${peso(reserveCrit)}</b>; watchlist phasing exposure: <b>${peso(watchExposure)}</b>.</p>
+        <p style="font-weight:700;margin:6px 0 4px">Critical-hours units — overhaul programming candidates (${crit.length})</p>
+        ${tbl("<th>Genset</th><th>Location</th><th>Engine</th><th style='text-align:right'>kVA</th><th style='text-align:right'>Running Hrs</th><th>Past overhauls</th><th style='text-align:right'>Est. cost</th>", critRows, "None at/above the critical threshold.")}
+        <p style="font-weight:700;margin:10px 0 4px">Watchlist — approaching critical (${watch.length}${watch.length > 12 ? ", top 12 shown" : ""})</p>
+        ${tbl("<th>Genset</th><th>Location</th><th>Engine</th><th style='text-align:right'>kVA</th><th style='text-align:right'>Running Hrs</th><th style='text-align:right'>Hrs to critical</th><th style='text-align:right'>Est. time to critical</th>", watchRows, "None in the watchlist band.")}
 
-        <table><thead><tr><th>Genset</th><th>Location</th><th>Engine</th><th>kVA</th><th style="text-align:right">Running Hrs</th></tr></thead><tbody>
+        <h1 class="sec">4 &nbsp; Maintenance money — where it went</h1>
+        <div class="two">
+          <div>
+            <p style="font-weight:700;margin:0 0 4px">Spend by work type (active fleet, ${allR.length} records)</p>
+            ${tbl("<th>Type</th><th style='text-align:right'>Records</th><th>Share of spend</th><th style='text-align:right'>Cost</th>", typeRows, "No repair records on the active fleet.")}
+          </div>
+          <div>
+            <p style="font-weight:700;margin:0 0 4px">Spend by calendar year</p>
+            ${tbl("<th>Year</th><th></th><th style='text-align:right'>Cost</th>", yearRows, "No dated repair records.")}
+            <p class="note">Total recorded: <b>${peso(totalCost)}</b> · ${nowYear} to date: <b>${peso(yearCost)}</b>. Preventive vs. corrective split is in the table at left (PM-type records under “Preventive Maintenance”).</p>
+          </div>
+        </div>
+        <p style="font-weight:700;margin:6px 0 4px">Highest-cost units (all-time, active fleet)</p>
+        ${tbl("<th>Genset</th><th>Location</th><th style='text-align:right'>Repair records</th><th style='text-align:right'>Last repair</th><th style='text-align:right'>Total cost</th>", topCostRows, "No cost history recorded.")}
 
-        ${watch.length ? rows(watch) : `<tr><td colspan="5">None</td></tr>`}
+        <h1 class="sec">5 &nbsp; Data quality &amp; operational gaps</h1>
+        <p class="note">
+          • Units with <b>no running-hours reading</b>: <b>${noRead.length}</b>${noRead.length ? " (" + noRead.map(d => esc(d.id)).join(", ") + ")" : ""}.<br>
+          • Units with <b>no PM schedule</b>: <b>${noSched.length}</b>${noSched.length ? " (" + noSched.slice(0, 12).map(d => esc(d.id)).join(", ") + (noSched.length > 12 ? ", …" : "") + ")" : ""}.<br>
+          • Units with <b>no inspection report on record</b>: <b>${noInspCount}</b>.<br>
+          • Spares at/below minimum stock: <b>${lowSpares.length}</b>${lowSpares.length ? " — " + lowSpares.slice(0, 10).map(s => `${esc(s.name)} (${parseInt(s.qty, 10) || 0}/${parseInt(s.min, 10) || 0})`).join(", ") + (lowSpares.length > 10 ? ", …" : "") : ""}.<br>
+          • RUP units excluded from fleet figures: <b>${rupCount}</b> (see RUP Register for disposal status).
+        </p>
 
-        </tbody></table>
+        <h1 class="sec">Decisions sought</h1>
+        <ol class="dec">
+          <li><b>Note</b> the fleet position: ${act.length} active units, ${pctOf(byStatus.op, act.length)}% operational, ${fmt(onlineKva)} kVA online — and the data gaps in §5.</li>
+          <li><b>Approve an overhaul reserve of ${peso(reserveCrit)}</b> for the ${crit.length} critical-hours unit(s) in §3, subject to supplier quotations replacing the ${peso(estCost)}-per-unit planning basis.</li>
+          <li><b>Direct completion of overdue preventive maintenance</b> for the ${overdueList.length + dueSoonList.length} unit(s) listed in §2, and PM-schedule coverage for the remaining ${noSched.length} unit(s) without a schedule, by next quarter.</li>
+          <li><b>Note</b> the ${watch.length} watchlist unit(s) (${peso(watchExposure)} phasing exposure) and direct quarterly re-assessment against running-hours growth.</li>
+          <li><b>Note</b> the ${rupCount} RUP unit(s) excluded from the active fleet, for disposal processing per the RUP Register.</li>
+        </ol>
 
-        <h1 style="font-size:13px;margin:14px 0 6px">Maintenance cost by type</h1>
-
-        <table><thead><tr><th>Type</th><th style="text-align:right">Cost</th></tr></thead><tbody>
-
-        ${Object.entries(byType).sort((a,b)=>b[1]-a[1]).map(([t,c])=>`<tr><td>${esc(t)}</td><td style="text-align:right">\u20b1${c.toLocaleString()}</td></tr>`).join("") || `<tr><td colspan="2">No repair records</td></tr>`}
-
-        </tbody></table>
-
-        <h1 style="font-size:13px;margin:14px 0 6px">Data quality &amp; decisions sought</h1>
-
-        <p>Units with no running-hours reading: <b>${noRead.length}</b>${noRead.length ? " (" + noRead.map(d=>esc(d.id)).join(", ") + ")" : ""}. Low/out-of-stock spares: <b>${spares.filter(s => (parseInt(s.qty, 10) || 0) <= (parseInt(s.min, 10) || 0)).length}</b>. PM schedules recorded for <b>${pmIds.length} of ${act.length}</b> active units; <b>${overdue.length}</b> overdue or due soon.</p>
-
-        <p>Decisions sought: (1) note fleet position and data gaps; (2) approve overhaul-reserve costing for critical-hours units, subject to quotations; (3) direct 100% PM-schedule coverage by next quarter.</p>
+        <p class="note" style="margin-top:10px"><b>Basis &amp; definitions.</b> Generated from the Genset Fleet Monitoring system (${today}). Active fleet excludes RUP-classified units. “Operational”, “Under Repair”, “Standby”, “Decommissioned” are the recorded unit statuses. PM overdue/due-soon follows each unit’s tiered PM schedule (250/500/1,000/10,000-hr tiers and calendar rule). Critical/watchlist bands use the configured thresholds (critical ≥ ${fmt(HOUR_THRESHOLDS.high)} hrs; watchlist ≥ ${fmt(HOUR_THRESHOLDS.medium)} hrs). Money figures are sums of recorded repair costs on the active fleet; the overhaul estimate is a planning placeholder, not a quotation. kVA uses the first figure of ranged ratings (e.g. “35/40” = 35).</p>
 
         <div style="display:flex;gap:40px;margin-top:28px;font-size:10px">
-
           <div style="border-top:2px solid #000;padding-top:4px;flex:1">Prepared by: Engineering Services Department<br>Date: ${today}</div>
-
           <div style="border-top:2px solid #000;padding-top:4px;flex:1">Noted by: General Manager<br>Date: ____________</div>
-
           <div style="border-top:2px solid #000;padding-top:4px;flex:1">Presented to the Board of Directors<br>Date: ____________</div>
-
         </div>
 
-        <div class="ft">PPCWD Genset Fleet Monitoring (Phase 2 standalone) &nbsp;|&nbsp; Confidential &mdash; generated ${today}</div>
+        <div class="ft">PPCWD Genset Fleet Monitoring &nbsp;|&nbsp; Confidential — Board Pack (Executive Summary) &nbsp;|&nbsp; Generated ${today} by ${esc((currentUser && currentUser.name) || "Engineering Services Department")}</div>
 
         </body></html>`;
 
@@ -2312,11 +2429,9 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
 
         setTimeout(() => w.print(), 500);
 
-        logAudit("PRINT", "Board pack");
+        logAudit("PRINT", "Board pack (executive summary)");
 
       }
-
-
 
       function printDailyDigest() {
 
@@ -5713,7 +5828,7 @@ ${unit ? `
 
                         Board Pack (executive summary)
 
-                        <div style={{ fontSize: 10, fontWeight: 400, color: "var(--muted)", marginTop: 2 }}>KPIs, critical units, PM exposure, costs, decisions sought</div>
+                        <div style={{ fontSize: 10, fontWeight: 400, color: "var(--muted)", marginTop: 2 }}>Fleet position, reliability risks, money spent, overhaul exposure, decisions sought</div>
 
                       </button>
                       <button className="btn" onClick={() => { setShowReportsMenu(false); printStatusReport(); }}
