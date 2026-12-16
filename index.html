@@ -797,7 +797,11 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     body.light .app-main div[style*="rgb(28, 21, 0)"] { background-color: #ffffff !important; }
     /* Layout v2 fix: dropdown menus open beside the sidebar (not clipped by its scroll container) */
     @media screen and (min-width: 901px) {
-      .side-menu { position: fixed !important; left: 222px !important; right: auto !important; top: auto !important; bottom: 84px !important; }
+      .side-menu { position: fixed !important; left: 50% !important; transform: translateX(-50%); right: auto !important; top: auto !important; bottom: 84px !important; width: 320px !important; max-width: calc(100vw - 32px) !important; }
+      .side-menu button { color: var(--text) !important; }
+    }
+    @media screen and (max-width: 900px) {
+      .side-menu { max-width: calc(100vw - 16px) !important; }
       .side-menu button { color: var(--text) !important; }
     }
   </style>
