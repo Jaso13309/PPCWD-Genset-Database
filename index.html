@@ -795,6 +795,11 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
     body.light .app-main div[style*="rgb(5, 46, 22)"],
     body.light .app-main div[style*="rgb(45, 26, 0)"],
     body.light .app-main div[style*="rgb(28, 21, 0)"] { background-color: #ffffff !important; }
+    /* Layout v2 fix: dropdown menus open beside the sidebar (not clipped by its scroll container) */
+    @media screen and (min-width: 901px) {
+      .side-menu { position: fixed !important; left: 222px !important; right: auto !important; top: auto !important; bottom: 84px !important; }
+      .side-menu button { color: var(--text) !important; }
+    }
   </style>
 </head>
 <body>
@@ -5806,7 +5811,7 @@ ${unit ? `
                 {showReportsMenu && (
                   <>
                     <div onClick={() => setShowReportsMenu(false)} style={{ position: "fixed", inset: 0, zIndex: 998 }} />
-                    <div style={{ position: "absolute", top: "calc(100% + 6px)", right: 0, zIndex: 999, minWidth: 290, background: "var(--bg3)", border: "1px solid var(--border2)", borderRadius: 8, boxShadow: "0 8px 24px rgba(0,0,0,0.45)", overflow: "hidden" }}>
+                    <div className="side-menu" style={{ position: "absolute", top: "calc(100% + 6px)", right: 0, zIndex: 999, minWidth: 290, background: "var(--bg3)", border: "1px solid var(--border2)", borderRadius: 8, boxShadow: "0 8px 24px rgba(0,0,0,0.45)", overflow: "hidden" }}>
                       <button className="btn" onClick={() => { setShowReportsMenu(false); printBoardPack(); }}
 
                         style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", color: "#f5c518", border: "none", borderRadius: 0, padding: "10px 14px", fontSize: 12, fontWeight: 700 }}
@@ -5898,7 +5903,7 @@ ${unit ? `
                 {showBackupMenu && (
                   <>
                     <div onClick={() => setShowBackupMenu(false)} style={{ position: "fixed", inset: 0, zIndex: 998 }} />
-                    <div style={{ position: "absolute", top: "calc(100% + 6px)", right: 0, zIndex: 999, minWidth: 320, background: "var(--bg3)", border: "1px solid var(--border2)", borderRadius: 8, boxShadow: "0 8px 24px rgba(0,0,0,0.45)", overflow: "hidden" }}>
+                    <div className="side-menu" style={{ position: "absolute", top: "calc(100% + 6px)", right: 0, zIndex: 999, minWidth: 320, background: "var(--bg3)", border: "1px solid var(--border2)", borderRadius: 8, boxShadow: "0 8px 24px rgba(0,0,0,0.45)", overflow: "hidden" }}>
                       <div style={{ padding: "10px 14px 4px", fontSize: 10, fontWeight: 800, letterSpacing: 1.5, color: "#f5c518", background: "var(--bg3)" }}>BACKUP - SAVE</div>
                       <button className="btn" onClick={() => { setShowBackupMenu(false); exportAsJSON(); }}
                         style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", color: "var(--text)", border: "none", borderTop: "1px solid var(--border)", borderRadius: 0, padding: "11px 14px", fontSize: 12 }}
@@ -5907,7 +5912,8 @@ ${unit ? `
                         style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", color: "var(--text)", border: "none", borderTop: "1px solid var(--border)", borderRadius: 0, padding: "11px 14px", fontSize: 12 }}
                         title="Create the light, fast phone version of this dashboard (PM records + repair history)">📱 Export for phone</button>
                       {!readOnly && (<div style={{ padding: "10px 14px 4px", fontSize: 10, fontWeight: 700, color: "var(--muted)", background: "var(--bg3)" }}>PORTABLE HTML EXPORT RETURNS WITH THE SERVED APP</div>)}
-                      {!readOnly && (<div style={{ padding: "10px 14px 4px", fontSize: 10, fontWeight: 800, letterSpacing: 1.5, color: "#f5c518", background: "var(--bg3)", borderTop: "1px solid var(--border)" }}>IMPORT / RESTORE</div>)}
+                      <div style={{ padding: "10px 14px 4px", fontSize: 10, fontWeight: 800, letterSpacing: 1.5, color: "#f5c518", background: "var(--bg3)", borderTop: "1px solid var(--border)" }}>IMPORT / RESTORE</div>
+                      {readOnly && (<div style={{ padding: "8px 14px 12px", fontSize: 11, color: "var(--muted)" }}>Sign in as Admin (SWITCH USER) to import or restore data. Backups above remain available.</div>)}
                       {!readOnly && <label className="btn" style={{ display: "block", width: "100%", boxSizing: "border-box", textAlign: "left", background: "transparent", color: "var(--text)", border: "none", borderTop: "1px solid var(--border)", borderRadius: 0, padding: "11px 14px", fontSize: 12, cursor: "pointer" }} title="Import data from JSON backup">
                         ⬆ Import data (JSON)<input type="file" accept=".json,application/json,text/plain" style={{ display: "none" }} onChange={e => { const inp = e.target; const f = inp.files && inp.files[0]; setShowBackupMenu(false); if (f) importData(f, () => { inp.value = ""; }); else inp.value = ""; }} />
                       </label>}
