@@ -1869,7 +1869,7 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
         setLoginError("");
         const name = (loginName || "").trim() || ((loginRole === "Admin" && (loginEmail || "").trim()) || loginRole);
         const u = { name, role: loginRole, at: new Date().toISOString() };
-        try { if (loginRole === "Technician") { localStorage.setItem("ppcwd_pilot_user", JSON.stringify(u)); localStorage.setItem("ppcwd_tech_name", name); } } catch {}
+        try { if (loginRole === "Technician") { localStorage.setItem("ppcwd_pilot_user", JSON.stringify(u)); localStorage.setItem("ppcwd_tech_name", name); try { const __tl = JSON.parse(localStorage.getItem("ppcwd_tech_names") || "[]"); const __cl = (Array.isArray(__tl) ? __tl : []).filter(x => x && String(x).toLowerCase() !== String(name).toLowerCase()); localStorage.setItem("ppcwd_tech_names", JSON.stringify([name, ...__cl].slice(0, 20))); } catch {} } } catch {}
         setCurrentUser(u);
         setLoginPassword(""); setLoginEmail("");
         if (loginRole === "Guest") setReadOnly(true); else setReadOnly(false); setView(loginRole === "Technician" ? "pm" : "dashboard"); setListLayout(loginRole === "Technician" ? "cards" : (window.innerWidth < 760 ? "cards" : "table"));
@@ -2113,6 +2113,14 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
         const trimmedId = (editForm.id || "").trim();
         if (!trimmedId) { showToast("Genset ID is required.", "warn"); return; }
         const rec = { ...editForm, id: trimmedId, runningHours: editForm.runningHours === "" ? null : parseFloat(editForm.runningHours) };
+        const __prevUnit = allData.find(d => d.id === rec.id);
+        if (__prevUnit && rec.runningHours !== null && rec.runningHours !== undefined && rec.runningHours !== "" && Number(rec.runningHours) !== Number(__prevUnit.runningHours)) {
+          const __hrs = parseFloat(rec.runningHours);
+          if (!isNaN(__hrs) && __hrs >= 0) {
+            const __today = new Date().toISOString().split("T")[0];
+            setHoursLog(prev => { const arr = [...(prev[rec.id] || [])]; if (!arr.some(e => e.date === __today && Number(e.hours) === __hrs)) arr.push({ date: __today, hours: __hrs, note: "Edited via unit form" }); return { ...prev, [rec.id]: arr.sort((a, b) => new Date(a.date) - new Date(b.date)) }; });
+          }
+        }
         if (view === "add") {
           if (allData.some(d => d.id === trimmedId)) { showToast(`ID "${trimmedId}" already exists.`, "warn"); return; }
           setData(prev => [...prev, rec]);
@@ -2793,6 +2801,7 @@ function printBoardPack() {
         if (!pmForm.intervalHours || pmForm.intervalHours <= 0) { showToast("PM interval must be greater than 0.", "warn"); return; }
         if (pmForm.lastPMHours === "" || isNaN(parseFloat(pmForm.lastPMHours))) { showToast("Last PM hours is required.", "warn"); return; }
         setPmSchedules(prev => ({ ...prev, [gensetId]: { intervalHours: pmForm.intervalHours, lastPMHours: parseFloat(pmForm.lastPMHours) || 0, lastPMDate: pmForm.lastPMDate, notes: pmForm.notes, calendarDays: pmForm.calendarDays ? (parseInt(pmForm.calendarDays, 10) || 0) : 0 } }));
+        try { const __d = pmForm.lastPMDate, __h = parseFloat(pmForm.lastPMHours); if (__d && !isNaN(__h)) setHoursLog(prev => { const arr = [...(prev[gensetId] || [])]; if (!arr.some(e => e.date === __d && Number(e.hours) === __h)) arr.push({ date: __d, hours: __h, note: "PM schedule baseline" }); return { ...prev, [gensetId]: arr.sort((a, b) => new Date(a.date) - new Date(b.date)) }; }); } catch {}
         setPmForm(null); setPmTarget(null);
         showToast("PM schedule saved");
       }
@@ -4919,7 +4928,8 @@ ${unit ? `
               <div style={{ fontSize: 22, fontWeight: 700, color: "var(--text)", margin: "4px 0 2px" }}>Genset Fleet Monitoring</div>
               <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 20 }}>Phase 1 pilot sign-in. Individual server accounts arrive with the central database.</div>
               <label style={labelStyle}>Your name</label>
-              <input autoFocus value={loginName} onChange={e => setLoginName(e.target.value)} placeholder="e.g. J. Santos" style={{ ...inputStyle, marginBottom: 14 }} />
+              <input autoFocus list="tech-names" value={loginName} onChange={e => setLoginName(e.target.value)} placeholder="e.g. J. Santos" style={{ ...inputStyle, marginBottom: 14 }} />
+              <datalist id="tech-names">{(() => { let arr = []; try { arr = JSON.parse(localStorage.getItem("ppcwd_tech_names") || "[]"); if (!Array.isArray(arr)) arr = []; const last = localStorage.getItem("ppcwd_tech_name"); if (last && !arr.some(x => String(x).toLowerCase() === String(last).toLowerCase())) arr = [last, ...arr]; } catch (e) {} return arr.map(n => <option key={n} value={n} />); })()}</datalist>
               <label style={labelStyle}>Role</label>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 20 }}>
                 {["Technician", "Guest", "Admin"].map(r => (
@@ -8531,7 +8541,20 @@ ${unit ? `
             const noKva = data.filter(d => !d.altKva);
             const noMaker = data.filter(d => !d.engineMaker || !d.engineModel);
             const noPm = data.filter(d => !pmSchedules[d.id]);
-            const stale = data.map(d => { const log = hoursLog[d.id] || []; const last = log.length ? log.map(e => e.date).sort().slice(-1)[0] : null; const days = last ? Math.floor((Date.now() - new Date(last)) / 86400000) : null; return { d, last, days }; }).filter(x => x.days === null || x.days > 90);
+            const stale = data.map(d => {
+              const log = hoursLog[d.id] || [];
+              const logLast = log.length ? log.map(e => e.date).sort().slice(-1)[0] : null;
+              const pmS = pmSchedules[d.id] || {};
+              const pmDates = [pmS.lastPMDate, ...Object.values(pmS.lastPMDatePerTier || {})].filter(Boolean);
+              const pmLast = pmDates.length ? pmDates.sort().slice(-1)[0] : null;
+              const __mpl = (typeof manualPmLog !== "undefined" && manualPmLog && Array.isArray(manualPmLog[d.id])) ? manualPmLog[d.id].map(e => String(e.date || e.createdAt || "").slice(0, 10)).filter(Boolean) : [];
+              const __inspRaw = (typeof inspectionReports !== "undefined" && inspectionReports) ? (Array.isArray(inspectionReports[d.id]) ? inspectionReports[d.id] : (Array.isArray(inspectionReports) ? inspectionReports.filter(r => r.gensetId === d.id || r.unitId === d.id) : [])) : [];
+              const __insp = __inspRaw.map(e => String(e.date || e.inspectionDate || e.createdAt || "").slice(0, 10)).filter(Boolean);
+              const __rep = (typeof repairHistory !== "undefined" && repairHistory && Array.isArray(repairHistory[d.id])) ? repairHistory[d.id].map(e => String(e.dateCompleted || e.date || e.createdAt || "").slice(0, 10)).filter(Boolean) : [];
+              const last = [logLast, pmLast, ...__mpl, ...__insp, ...__rep].filter(Boolean).sort().slice(-1)[0] || null;
+              const days = last ? Math.floor((Date.now() - new Date(last)) / 86400000) : null;
+              return { d, last, days };
+            }).filter(x => x.days === null || x.days > 90);
             const complete = data.filter(d => d.runningHours != null && d.engineSerial && d.altKva).length;
             const pct = data.length ? Math.round(complete / data.length * 100) : 0;
             const panel = (title, items, emptyMsg) => (
@@ -8945,6 +8968,7 @@ ${unit ? `
                                       lastPMDatePerTier: lpd
                                     }
                                   }));
+                                  try { const __entries = []; PM_TIERS.forEach(t => { const __d = lpd[t.hours], __h = lph[t.hours]; if (__d && __h !== undefined) __entries.push({ date: __d, hours: __h, note: "PM schedule baseline" }); }); if (pmForm.lastPMDate && vals.length) __entries.push({ date: pmForm.lastPMDate, hours: Math.max(...vals), note: "PM schedule baseline" }); if (__entries.length) setHoursLog(prev => { const arr = [...(prev[selected.id] || [])]; __entries.forEach(en => { if (!arr.some(e => e.date === en.date && Number(e.hours) === Number(en.hours))) arr.push(en); }); return { ...prev, [selected.id]: arr.sort((a, b) => new Date(a.date) - new Date(b.date)) }; }); } catch {}
                                   setPmForm(null); setPmTarget(null);
                                   showToast("PM schedule saved");
                                 }} style={{ background: "#818cf8", color: "#000", fontWeight: 700 }}>SAVE</button>
