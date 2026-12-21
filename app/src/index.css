@@ -459,4 +459,6 @@
     }
 
 /* Programmer signature (sidebar bottom-left) — beats the global Inter !important rule above */
-#root .programmer-signature { font-family: 'Segoe Script','Lucida Handwriting','Brush Script MT','Apple Chancery',cursive !important; }
+#root .programmer-signature { font-family: 'Lucida Handwriting','Segoe Script','Brush Script MT','Apple Chancery',cursive !important; background-size: 220% auto !important; animation: jasobeam-shine 3.8s ease-in-out infinite; }
+@keyframes jasobeam-shine { 0%,100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+@media (prefers-reduced-motion: reduce) { #root .programmer-signature { animation: none; } }

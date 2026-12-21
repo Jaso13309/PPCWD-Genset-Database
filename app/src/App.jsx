@@ -4412,7 +4412,7 @@ ${unit ? `
               {!readOnly && <button className="btn" onClick={openAdd} style={{ background: "#4db8e8", color: "#000" }}>+ ADD UNIT</button>}
             </div>
             <div title="Programmer" style={{ position: "absolute", left: 14, bottom: 12, textAlign: "left", userSelect: "none", pointerEvents: "none" }}>
-              <span className="programmer-signature" style={{ fontSize: 21, fontWeight: 400, lineHeight: 1.1, display: "inline-block", transform: "rotate(-2deg)", paddingRight: 8, background: "linear-gradient(135deg,#f7e08b 0%,#d4af37 45%,#b8860b 70%,#f5c518 100%)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent", textShadow: "1px 1px 0 #8a6d1f, 2px 2px 0 #7a5f1a, 3px 3px 0 #6b5316, 4px 4px 6px rgba(0,0,0,0.45)" }}>Jasobeam</span>
+              <span className="programmer-signature" style={{ fontSize: 20, fontWeight: 300, lineHeight: 1.1, display: "inline-block", transform: "rotate(-4deg) skewX(-14deg) scaleY(0.9)", paddingRight: 8, background: "linear-gradient(110deg,#fff3a6 0%,#ffe766 22%,#ffffff 38%,#ffd700 55%,#fff2b0 72%,#e6b800 100%)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent", textShadow: "1px 1px 0 #a97e12, 2px 2px 0 #8f6a0e, 3px 3px 0 #775709, 4px 4px 7px rgba(0,0,0,0.5)" }}>Jasobeam</span>
             </div>
           </div>
 
