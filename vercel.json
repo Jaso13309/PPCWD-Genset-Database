@@ -1,4 +1,1 @@
-{
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "cleanUrls": true
-}
+{ "cleanUrls": true, "installCommand": "cd app && npm install", "buildCommand": "cd app && npm run build", "outputDirectory": "app/dist" }
