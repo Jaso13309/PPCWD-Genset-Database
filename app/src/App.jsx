@@ -4411,6 +4411,9 @@ ${unit ? `
               </div>
               {!readOnly && <button className="btn" onClick={openAdd} style={{ background: "#4db8e8", color: "#000" }}>+ ADD UNIT</button>}
             </div>
+            <div title="Programmer" style={{ position: "absolute", left: 14, bottom: 12, textAlign: "left", userSelect: "none", pointerEvents: "none" }}>
+              <span className="programmer-signature" style={{ fontSize: 30, lineHeight: 1.1, display: "inline-block", transform: "rotate(-3deg)", paddingRight: 8, background: "linear-gradient(135deg,#f7e08b 0%,#d4af37 45%,#b8860b 70%,#f5c518 100%)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent", filter: "drop-shadow(0 1px 1px rgba(0,0,0,0.4))" }}>Jasobeam</span>
+            </div>
           </div>
 
           <div className="app-main" style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>

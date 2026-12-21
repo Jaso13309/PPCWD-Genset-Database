@@ -457,3 +457,6 @@
       .side-menu { max-width: calc(100vw - 16px) !important; }
       .side-menu button { color: var(--text) !important; }
     }
+
+/* Programmer signature (sidebar bottom-left) — beats the global Inter !important rule above */
+#root .programmer-signature { font-family: 'Brush Script MT','Lucida Handwriting','Segoe Script','Apple Chancery',cursive !important; }
