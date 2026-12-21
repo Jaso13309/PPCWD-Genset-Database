@@ -8,6 +8,7 @@ import { REPAIR_TYPE_COLORS, STATUS_OPTS, STATUS_COLORS, HOUR_THRESHOLDS, getHou
 import { COLS, COLORS, inputStyle, labelStyle, HighlightMatch, scrollOverflowRef, StatusBadge, VoltageDisplay } from './components/ui.jsx';
 import { PRINT_CSS_SHARED, PrintPeriodModal } from './components/PrintPeriodModal.jsx';
 import DataQualityView from './views/DataQuality.jsx';
+import { speakAnnouncement } from './utils/speech.js';
 import SitesView from './views/Sites.jsx';
     const { useState, useMemo } = React;
 
@@ -4411,7 +4412,7 @@ ${unit ? `
               </div>
               {!readOnly && <button className="btn" onClick={openAdd} style={{ background: "#4db8e8", color: "#000" }}>+ ADD UNIT</button>}
             </div>
-            <div title="Programmer — Jasobeam Trademark" style={{ position: "absolute", left: 12, bottom: 10, textAlign: "left", userSelect: "none", pointerEvents: "none" }}>
+            <div title="Click to hear: Jasobeam is the creator of this project" role="button" tabIndex={0} aria-label="Play announcement: Jasobeam is the creator of this project. You can reach him on 09552182381" onClick={(e) => { const el = e.currentTarget; el.classList.add('trademark-speaking'); const done = () => el.classList.remove('trademark-speaking'); if (!speakAnnouncement("Jasobeam is the creator of this project. You can reach him on this number: 0 9 5 5 2 1 8 2 3 8 1.", done)) { done(); showToast("Voice announcement is not supported in this browser.", "warn"); } }} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }} style={{ position: "absolute", left: 12, bottom: 10, textAlign: "left", userSelect: "none", pointerEvents: "auto", cursor: "pointer" }}>
               <svg viewBox="0 0 320 158" width="46" height="auto" role="img" aria-label="Jasobeam Trademark" style={{ display: "block", filter: "drop-shadow(0 1px 1px rgba(0,0,0,0.45))" }}>
                 <defs>
                   <linearGradient id="jasoGold" x1="0" y1="0" x2="1" y2="1">

@@ -463,3 +463,6 @@
 #root .signature-j { font-family: 'Brush Script MT','Segoe Script','Lucida Handwriting',cursive !important; }
 @keyframes jasobeam-shine { 0%,100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
 @media (prefers-reduced-motion: reduce) { #root .programmer-signature { animation: none; } }
+.trademark-speaking svg { animation: jasobeam-speak-pulse 0.9s ease-in-out infinite; }
+@keyframes jasobeam-speak-pulse { 0%,100% { transform: scale(1); filter: drop-shadow(0 1px 1px rgba(0,0,0,0.45)) brightness(1); } 50% { transform: scale(1.08); filter: drop-shadow(0 2px 3px rgba(0,0,0,0.5)) brightness(1.3); } }
+@media (prefers-reduced-motion: reduce) { .trademark-speaking svg { animation: none; } }
