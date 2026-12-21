@@ -1,13 +1,14 @@
 import React from 'react';
 import ReactDOM from 'react-dom';
 import QRCode from 'qrcodejs';
-import { __roUi, __roData, __loadStore, __ppcwdBase, __markDirty, __recoverManual, __pmKey } from './services/storage.js';
+import { __roUi, __roData, __loadStore, __ppcwdBase, __markDirty, __recoverManual, __pmKey, getSnapshotInfo, restoreSnapshot } from './services/storage.js';
 import { __sbConfigured, __sbSession, __sbSaveSession, __sbAuthToken, __sbSignIn, __sbRefresh, __sbAccessToken, __sbLoadState, __sbSaveState, __sbSignOut } from './services/supabase.js';
 import { RAW_DATA, RUP_INITIAL, RUP_UNIT_LABELS, __rupPeso, __rupEsc, __rupDescribe, INITIAL_REPAIRS } from './data/seedData.js';
 import { REPAIR_TYPE_COLORS, STATUS_OPTS, STATUS_COLORS, HOUR_THRESHOLDS, getHourStatus, calculateHealthScore, getHealthColor, calculateTotalCost, calculateCostPerHour } from './utils/health.js';
 import { COLS, COLORS, inputStyle, labelStyle, HighlightMatch, scrollOverflowRef, StatusBadge, VoltageDisplay } from './components/ui.jsx';
 import { PRINT_CSS_SHARED, PrintPeriodModal } from './components/PrintPeriodModal.jsx';
 import DataQualityView from './views/DataQuality.jsx';
+import SitesView from './views/Sites.jsx';
     const { useState, useMemo } = React;
 
 
@@ -4403,6 +4404,7 @@ ${unit ? `
                       {!readOnly && <label className="btn" style={{ display: "block", width: "100%", boxSizing: "border-box", textAlign: "left", background: "transparent", color: "var(--text)", border: "none", borderTop: "1px solid var(--border)", borderRadius: 0, padding: "11px 14px", fontSize: 12, cursor: "pointer" }} title="Merge PM / repair / hours entries logged on the phone (nothing is overwritten)">
                         📥 Import phone entries<input type="file" accept=".json,application/json,text/plain" style={{ display: "none" }} onChange={e => { const inp = e.target; const f = inp.files && inp.files[0]; setShowBackupMenu(false); if (f) importPhoneEntries(f, () => { inp.value = ""; }); else inp.value = ""; }} />
                       </label>}
+                      {!readOnly && <button className="btn" onClick={async () => { setShowBackupMenu(false); const info = getSnapshotInfo(); const ok = await showConfirm({ title: "Restore Auto-Backup", message: "Restore the automatic hourly snapshot saved by this browser?", detail: info ? ("Snapshot taken: " + new Date(info.at).toLocaleString("en-PH") + ". Current unsaved browser data will be replaced by it.") : "No snapshot yet. Snapshots are saved automatically after edits (at most once per hour).", confirmLabel: "Restore" }); if (ok) { if (restoreSnapshot()) { showToast("Auto-backup restored - reloading..."); setTimeout(() => location.reload(), 700); } else showToast("No auto-backup snapshot found yet. Make any edit first - snapshots save automatically on edit.", "warn"); } }} style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", color: "var(--text)", border: "none", borderTop: "1px solid var(--border)", borderRadius: 0, padding: "11px 14px", fontSize: 12, cursor: "pointer" }} title="Restore the automatic hourly snapshot stored in this browser">Restore auto-backup{getSnapshotInfo() ? (" (" + new Date(getSnapshotInfo().at).toLocaleDateString("en-PH") + ")") : ""}</button>}
                     </div>
                   </>
                 )}
@@ -7006,83 +7008,7 @@ ${unit ? `
 
           {view === "quality" && (<DataQualityView data={data} pmSchedules={pmSchedules} hoursLog={hoursLog} manualPmLog={manualPmLog} inspectionReports={inspectionReports} repairHistory={repairHistory} fuelLog={fuelLog} auditLog={auditLog} setSelected={setSelected} setView={setView} />)}
 
-          {view === "sites" && (() => {
-
-            const bySite = {};
-
-            data.forEach(d => { const loc = (d.location || "").trim() || "UNASSIGNED"; (bySite[loc] = bySite[loc] || []).push(d); });
-
-            const sites = Object.entries(bySite).map(([loc, units]) => {
-
-              const kva = units.reduce((s, u) => { const n = parseFloat(u.altKva); return s + (isNaN(n) ? 0 : n); }, 0);
-
-              return {
-
-                loc, units, kva,
-
-                pmOver: units.filter(u => pmSchedules[u.id] && getPmStatus(u.id, u.runningHours)?.urgent).length,
-
-                noPm: units.filter(u => !pmSchedules[u.id]).length,
-
-                crit: units.filter(u => u.runningHours != null && u.runningHours >= HOUR_THRESHOLDS.high).length,
-
-                under: units.filter(u => u.status === "Under Repair").length,
-
-                noRead: units.filter(u => u.runningHours == null).length,
-
-              };
-
-            }).sort((a, b) => b.units.length - a.units.length);
-
-            const chip = (label, n, color) => n > 0 ? (<span style={{ background: "var(--bg3)", border: "1px solid " + color + "55", color, borderRadius: 20, padding: "2px 9px", fontSize: 11, fontWeight: 700 }}>{n} {label}</span>) : null;
-
-            return (
-
-            <div style={{ maxWidth: 1100, margin: "0 auto" }}>
-
-              <div style={{ fontSize: 11, color: "var(--muted)", letterSpacing: 2, fontWeight: 700, marginBottom: 6 }}>SITES — WHERE THE FLEET IS</div>
-
-              <p style={{ fontSize: 12, color: "var(--muted)", marginBottom: 14 }}>{sites.length} sites · {data.length} active units · RUP units excluded. Click VIEW UNITS to filter the fleet list to a site. Site names are shown exactly as recorded (variants are flagged in Data Quality).</p>
-
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(320px,1fr))", gap: 14 }}>
-
-                {sites.map(s => (
-
-                  <div key={s.loc} style={{ background: "var(--bg2)", border: "1px solid var(--border)", borderRadius: 12, padding: 18 }}>
-
-                    <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text)", marginBottom: 2 }}>{s.loc}</div>
-
-                    <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 10 }}>{s.units.length} units · {Math.round(s.kva).toLocaleString()} kVA installed</div>
-
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
-
-                      {chip("PM OVERDUE/DUE SOON", s.pmOver, "#ef4444")}
-
-                      {chip("NO PM SCHEDULE", s.noPm, "#f59e0b")}
-
-                      {chip("CRITICAL HRS", s.crit, "#ef4444")}
-
-                      {chip("UNDER REPAIR", s.under, "#ef4444")}
-
-                      {chip("NO READING", s.noRead, "#f59e0b")}
-
-                      {s.pmOver === 0 && s.noPm === 0 && s.crit === 0 && s.under === 0 && s.noRead === 0 && (<span style={{ background: "var(--bg3)", border: "1px solid #22c55e55", color: "#22c55e", borderRadius: 20, padding: "2px 9px", fontSize: 11, fontWeight: 700 }}>HEALTHY</span>)}
-
-                    </div>
-
-                    <button className="btn" onClick={() => { setFilterLocation(s.loc === "UNASSIGNED" ? "ALL" : s.loc); setView("table"); }} style={{ background: "#1e3a4a", color: "#4db8e8", padding: "5px 12px", fontSize: 11 }}>VIEW UNITS</button>
-
-                  </div>
-
-                ))}
-
-              </div>
-
-            </div>
-
-            );
-
-          })()}
+          {view === "sites" && (<SitesView data={data} pmSchedules={pmSchedules} getPmStatus={getPmStatus} setFilterLocation={setFilterLocation} setView={setView} />)}
 
 
             {view === "detail" && selected && (() => {

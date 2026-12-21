@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { shouldSnapshot, buildSnapshot, parseSnapshot, SNAPSHOT_KEY, SNAPSHOT_AT_KEY } from '../utils/snapshot.js';
 
 export function __roUi(init){var r=useState(init);var raw=r[1];var w=React.useCallback(function(v){if(window.__PPCWD_VIEW_ONLY__&&typeof v!=="function"&&v)return;return raw(v);},[raw]);return[r[0],w];}
 export function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallback(function(v){if(window.__PPCWD_VIEW_ONLY__&&window.__roLocked)return;return raw(v);},[raw]);return[r[0],w];}
@@ -31,4 +32,27 @@ export function __roData(init){var r=useState(init);var raw=r[1];var w=React.use
       } catch (e) {}
       return out;
     }
-    export function __markDirty() { try { localStorage.setItem("ppcwd_base", __ppcwdBase()); localStorage.setItem("ppcwd_dirty", "1"); } catch (e) {} }
+    export function __markDirty() {
+      try { localStorage.setItem("ppcwd_base", __ppcwdBase()); localStorage.setItem("ppcwd_dirty", "1"); } catch (e) {}
+      // Hourly auto-backup snapshot (Phase 3b hardening): keep a restorable copy of
+      // the main collections in this browser, refreshed at most once per hour on edit.
+      try {
+        const now = Date.now();
+        const last = parseInt(localStorage.getItem(SNAPSHOT_AT_KEY) || "0", 10) || 0;
+        if (shouldSnapshot(last, now)) {
+          localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(buildSnapshot(localStorage, now)));
+          localStorage.setItem(SNAPSHOT_AT_KEY, String(now));
+        }
+      } catch (e) {}
+    }
+    export function getSnapshotInfo() {
+      try { const s = parseSnapshot(localStorage.getItem(SNAPSHOT_KEY)); return s ? { at: s.at, keys: Object.keys(s.data || {}).length } : null; } catch (e) { return null; }
+    }
+    export function restoreSnapshot() {
+      try {
+        const s = parseSnapshot(localStorage.getItem(SNAPSHOT_KEY));
+        if (!s) return false;
+        Object.entries(s.data || {}).forEach(([k, v]) => localStorage.setItem(k, v));
+        return true;
+      } catch (e) { return false; }
+    }
