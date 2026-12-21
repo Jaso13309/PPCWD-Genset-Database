@@ -4412,7 +4412,7 @@ ${unit ? `
               {!readOnly && <button className="btn" onClick={openAdd} style={{ background: "#4db8e8", color: "#000" }}>+ ADD UNIT</button>}
             </div>
             <div title="Programmer — Jasobeam Trademark" style={{ position: "absolute", left: 12, bottom: 10, textAlign: "left", userSelect: "none", pointerEvents: "none" }}>
-              <svg viewBox="0 0 320 158" width="92" height="auto" role="img" aria-label="Jasobeam Trademark" style={{ display: "block", filter: "drop-shadow(0 1px 1px rgba(0,0,0,0.45))" }}>
+              <svg viewBox="0 0 320 158" width="46" height="auto" role="img" aria-label="Jasobeam Trademark" style={{ display: "block", filter: "drop-shadow(0 1px 1px rgba(0,0,0,0.45))" }}>
                 <defs>
                   <linearGradient id="jasoGold" x1="0" y1="0" x2="1" y2="1">
                     <stop offset="0%" stopColor="#fff0a8" />
@@ -4424,7 +4424,7 @@ ${unit ? `
                 </defs>
                 <path d="M238 40 C282 24, 312 42, 306 67 C302 84, 288 86, 286 74" fill="none" stroke="url(#jasoGold)" strokeWidth="2.4" strokeLinecap="round" />
                 <text x="310" y="36" fontSize="11" fill="#a87f14" fontFamily="Georgia, serif">®</text>
-                <text className="programmer-signature" x="160" y="84" textAnchor="middle" fontSize="64" fontStyle="italic" fill="url(#jasoGold)">Jasobeam</text>
+                <text x="160" y="84" textAnchor="middle" fontStyle="italic" fill="url(#jasoGold)"><tspan className="signature-j" fontSize="74">J</tspan><tspan className="programmer-signature" fontSize="58">asobeam</tspan></text>
                 <path d="M18 108 C64 128, 116 92, 160 110 C204 128, 256 92, 302 108" fill="none" stroke="url(#jasoGold)" strokeWidth="2.4" strokeLinecap="round" />
                 <path d="M48 117 C96 129, 128 107, 160 117 C192 127, 224 105, 272 115" fill="none" stroke="url(#jasoGold)" strokeWidth="1.2" strokeLinecap="round" opacity="0.85" />
                 <circle cx="18" cy="108" r="5" fill="none" stroke="url(#jasoGold)" strokeWidth="1.8" />
