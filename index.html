@@ -821,7 +821,7 @@ var QRCode;!function(){function a(a){this.mode=c.MODE_8BIT_BYTE,this.data=a,this
       <div style="margin-top:2px;display:flex;align-items:center;justify-content:center;gap:4px 14px;flex-wrap:wrap;font-family:Arial,sans-serif;">
         <span style="font-size:10px;color:#cce8ff;">South National Highway, Santa Monica, Puerto Princesa City &nbsp;&bull;&nbsp; Tel: (048) 433 2408 / 433 6802 / 433 6803 &nbsp;&bull;&nbsp; ppcwater.gov.ph</span>
         <span style="font-size:9px;color:rgba(245,197,24,0.35);">|</span>
-        <span style="font-size:9.5px;color:rgba(204,232,255,0.55);letter-spacing:0.6px;">&copy; <span id="cr-year"></span> PPCWD &mdash; All Rights Reserved &nbsp;&bull;&nbsp; Licensed &amp; Programmed by: <strong id="larry-trigger" style="color:rgba(245,197,24,0.75);font-weight:700;cursor:default;user-select:none;">Larry B.</strong></span>
+        <span style="font-size:9.5px;color:rgba(204,232,255,0.55);letter-spacing:0.6px;">&copy; <span id="cr-year"></span> PPCWD &mdash; All Rights Reserved </span>
         <span id="ro-badge" style="display:none;font-size:9px;font-weight:700;letter-spacing:1.5px;color:#ef4444;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.35);border-radius:4px;padding:1px 7px;">🔒 READ-ONLY</span>
       </div>
     </div>
@@ -1548,7 +1548,7 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
     function __markDirty() { try { localStorage.setItem("ppcwd_base", __ppcwdBase()); localStorage.setItem("ppcwd_dirty", "1"); } catch (e) {} }
     // ── Supabase (server-side auth + shared data) ─────────────────────────
     // Active only when window.__PPCWD_SUPABASE__ has url + anonKey. When inactive the
-    // app behaves exactly as before (baked-in/localStorage data, Admin PIN 14344).
+    // app behaves exactly as before (baked-in/localStorage data; Admin sign-in fails closed).
     // When active: everyone reads the shared ppcwd_state row (RLS SELECT for anon),
     // but writes are accepted by RLS only from an authenticated user — and the only
     // Supabase Auth user that exists is the Admin. Browser tampering cannot bypass RLS.
@@ -1860,9 +1860,9 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
             if (!email || !loginPassword) { setLoginError("Enter the Admin email and password."); return; }
             try { await __sbSignIn(email, loginPassword); }
             catch (e) { setLoginError("Admin sign-in failed: the server rejected that email/password."); auditAdminFail("Supabase Admin sign-in rejected"); return; }
-          } else if ((loginPassword || "") !== "14344") {
-            setLoginError("Incorrect Admin password. Only the Admin can add, edit, delete or modify records.");
-            auditAdminFail("Wrong Admin password");
+          } else {
+            setLoginError("Admin sign-in is unavailable in this copy (cloud authentication not configured). Contact Engineering.");
+            auditAdminFail("Admin sign-in unavailable (cloud not configured)");
             return;
           }
         }
