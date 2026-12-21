@@ -4411,8 +4411,29 @@ ${unit ? `
               </div>
               {!readOnly && <button className="btn" onClick={openAdd} style={{ background: "#4db8e8", color: "#000" }}>+ ADD UNIT</button>}
             </div>
-            <div title="Programmer" style={{ position: "absolute", left: 14, bottom: 12, textAlign: "left", userSelect: "none", pointerEvents: "none" }}>
-              <span className="programmer-signature" style={{ fontSize: 14, fontWeight: 300, letterSpacing: "0.4px", lineHeight: 1.1, display: "inline-block", transform: "rotate(-3deg) skewX(-16deg) scaleY(0.72) scaleX(1.08)", paddingRight: 8, background: "linear-gradient(110deg,#fff3a6 0%,#ffe766 22%,#ffffff 38%,#ffd700 55%,#fff2b0 72%,#e6b800 100%)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent", textShadow: "1px 1px 0 #a97e12, 2px 2px 0 #8f6a0e, 2px 3px 4px rgba(0,0,0,0.45)" }}>Jasobeam</span>
+            <div title="Programmer — Jasobeam Trademark" style={{ position: "absolute", left: 12, bottom: 10, textAlign: "left", userSelect: "none", pointerEvents: "none" }}>
+              <svg viewBox="0 0 320 158" width="92" height="auto" role="img" aria-label="Jasobeam Trademark" style={{ display: "block", filter: "drop-shadow(0 1px 1px rgba(0,0,0,0.45))" }}>
+                <defs>
+                  <linearGradient id="jasoGold" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#fff0a8" />
+                    <stop offset="35%" stopColor="#e9c766" />
+                    <stop offset="55%" stopColor="#b8860b" />
+                    <stop offset="78%" stopColor="#e9c766" />
+                    <stop offset="100%" stopColor="#8a6414" />
+                  </linearGradient>
+                </defs>
+                <path d="M238 40 C282 24, 312 42, 306 67 C302 84, 288 86, 286 74" fill="none" stroke="url(#jasoGold)" strokeWidth="2.4" strokeLinecap="round" />
+                <text x="310" y="36" fontSize="11" fill="#a87f14" fontFamily="Georgia, serif">®</text>
+                <text className="programmer-signature" x="160" y="84" textAnchor="middle" fontSize="64" fontStyle="italic" fill="url(#jasoGold)">Jasobeam</text>
+                <path d="M18 108 C64 128, 116 92, 160 110 C204 128, 256 92, 302 108" fill="none" stroke="url(#jasoGold)" strokeWidth="2.4" strokeLinecap="round" />
+                <path d="M48 117 C96 129, 128 107, 160 117 C192 127, 224 105, 272 115" fill="none" stroke="url(#jasoGold)" strokeWidth="1.2" strokeLinecap="round" opacity="0.85" />
+                <circle cx="18" cy="108" r="5" fill="none" stroke="url(#jasoGold)" strokeWidth="1.8" />
+                <circle cx="302" cy="108" r="5" fill="none" stroke="url(#jasoGold)" strokeWidth="1.8" />
+                <path d="M150 102 L155 90 L160 98 L165 90 L170 102 Z" fill="url(#jasoGold)" />
+                <path d="M160 118 l5 6 -5 6 -5 -6 Z" fill="url(#jasoGold)" />
+                <text x="305" y="126" fontSize="10" fill="#a87f14" fontFamily="Georgia, serif">®</text>
+                <text x="160" y="150" textAnchor="middle" fontSize="12.5" letterSpacing="5" fontWeight="600" fill="#a87f14" fontFamily="Georgia, serif">• TRADEMARK •</text>
+              </svg>
             </div>
           </div>
 
