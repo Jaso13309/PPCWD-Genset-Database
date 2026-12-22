@@ -163,6 +163,7 @@ import SitesView from './views/Sites.jsx';
       const [loginRole, setLoginRole] = useState("Technician");
       const [loginPassword, setLoginPassword] = useState("");
       const [loginEmail, setLoginEmail] = useState("");
+      const [showAdminPassword, setShowAdminPassword] = useState(false);
       const [loginError, setLoginError] = useState("");
       const [auditLog, setAuditLog] = __roUi(() => { try { return JSON.parse(localStorage.getItem("ppcwd_audit") || "[]"); } catch { return []; } });
       React.useEffect(() => { if (currentUser) setReadOnly(currentUser.role === "Guest"); }, [currentUser]);
@@ -327,9 +328,16 @@ import SitesView from './views/Sites.jsx';
         if (loginRole === "Admin") {
           const auditAdminFail = (detail) => { try { const entry = { at: new Date().toISOString(), user: ((loginName || "").trim() || (loginEmail || "").trim() || "Admin") + " (Admin)", action: "SIGN-IN FAILED", detail }; const next = [entry, ...JSON.parse(localStorage.getItem("ppcwd_audit") || "[]")].slice(0, 500); localStorage.setItem("ppcwd_audit", JSON.stringify(next)); } catch {} };
           if (__sbConfigured()) {
-            const email = (loginEmail || "").trim();
-            if (!email || !loginPassword) { setLoginError("Enter the Admin email and password."); return; }
-            try { await __sbSignIn(email, loginPassword); }
+            // Password managers (e.g. Google) sometimes fill the DOM without firing
+            // React change events, so read the actual field values as a fallback.
+            const emailEl = typeof document !== "undefined" ? document.getElementById("admin-email") : null;
+            const passwordEl = typeof document !== "undefined" ? document.getElementById("admin-password") : null;
+            const email = ((emailEl && emailEl.value) || loginEmail || "").trim();
+            const password = (passwordEl && passwordEl.value) || loginPassword || "";
+            if (emailEl && emailEl.value !== loginEmail) setLoginEmail(emailEl.value);
+            if (passwordEl && passwordEl.value !== loginPassword) setLoginPassword(passwordEl.value);
+            if (!email || !password) { setLoginError("Enter the Admin email and password."); return; }
+            try { await __sbSignIn(email, password); }
             catch (e) { setLoginError("Admin sign-in failed: the server rejected that email/password."); auditAdminFail("Supabase Admin sign-in rejected"); return; }
           } else {
             setLoginError("Admin sign-in is unavailable in this copy (cloud authentication not configured). Contact Engineering.");
@@ -3394,6 +3402,7 @@ ${unit ? `
       if (!currentUser) {
         return (
           <div style={{ fontFamily: "Calibri, Arial, sans-serif", background: "var(--bg)", minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+            <form style={{ width: 440, maxWidth: "94vw" }} onSubmit={e => { e.preventDefault(); doPilotLogin(); }}>
             <div style={{ background: "var(--bg2)", border: "1px solid var(--border)", borderTop: "5px solid #f5c518", borderRadius: 14, padding: "34px 38px", width: 440, maxWidth: "94vw", boxShadow: "0 24px 70px rgba(0,0,0,.45)" }}>
               <div style={{ fontSize: 11, letterSpacing: 2, color: "var(--muted)" }}>PUERTO PRINCESA CITY WATER DISTRICT</div>
               <div style={{ fontSize: 22, fontWeight: 700, color: "var(--text)", margin: "4px 0 2px" }}>Genset Fleet Monitoring</div>
@@ -3412,17 +3421,21 @@ ${unit ? `
                   {__sbConfigured() && (
                     <>
                       <label style={labelStyle}>Admin email</label>
-                      <input type="email" autoComplete="off" value={loginEmail} onChange={e => { setLoginEmail(e.target.value); setLoginError(""); }} placeholder="admin@example.com" style={{ ...inputStyle, marginBottom: 14 }} />
+                      <input id="admin-email" name="email" type="email" autoComplete="username" value={loginEmail} onChange={e => { setLoginEmail(e.target.value); setLoginError(""); }} onInput={e => { setLoginEmail(e.target.value); }} placeholder="admin@example.com" style={{ ...inputStyle, marginBottom: 14 }} />
                     </>
                   )}
-                  <label style={labelStyle}>Admin password</label>
-                  <input type="password" autoComplete="new-password" autoFocus value={loginPassword} onChange={e => { setLoginPassword(e.target.value); setLoginError(""); }} onKeyDown={e => { if (e.key === "Enter") doPilotLogin(); }} placeholder="Enter Admin password" style={{ ...inputStyle, marginBottom: 14 }} />
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                    <label style={labelStyle}>Admin password</label>
+                    <button type="button" onClick={() => setShowAdminPassword(v => !v)} style={{ background: "transparent", border: "none", color: "var(--accent)", fontSize: 11, fontWeight: 700, cursor: "pointer", padding: "2px 4px" }}>{showAdminPassword ? "Hide" : "Show"}</button>
+                  </div>
+                  <input id="admin-password" name="password" type={showAdminPassword ? "text" : "password"} autoComplete="current-password" autoFocus value={loginPassword} onChange={e => { setLoginPassword(e.target.value); setLoginError(""); }} onInput={e => { setLoginPassword(e.target.value); }} placeholder="Enter Admin password" style={{ ...inputStyle, marginBottom: 14 }} />
                 </>
               )}
               {loginError && <div style={{ fontSize: 12, fontWeight: 700, color: "#ef4444", background: "rgba(239,68,68,.1)", border: "1px solid rgba(239,68,68,.4)", borderRadius: 8, padding: "9px 12px", marginBottom: 14 }}>⚠ {loginError}</div>}
-              <button type="button" onClick={doPilotLogin} style={{ width: "100%", padding: "12px", borderRadius: 9, border: "none", background: "#f5c518", color: "#111", fontWeight: 800, fontSize: 14, cursor: "pointer" }}>SIGN IN</button>
+              <button type="submit" style={{ width: "100%", padding: "12px", borderRadius: 9, border: "none", background: "#f5c518", color: "#111", fontWeight: 800, fontSize: 14, cursor: "pointer" }}>SIGN IN</button>
               <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 12 }}>Technicians can log readings, fuel, inspections and repairs (deletes are Admin-only). Guests are view-only and are not remembered. Admin sign-in is never retained. All sign-ins are recorded in the audit log.</div>
             </div>
+            </form>
           </div>
         );
       }
