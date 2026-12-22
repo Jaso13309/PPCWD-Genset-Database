@@ -2,7 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom';
 import QRCode from 'qrcodejs';
 import { __roUi, __roData, __loadStore, __ppcwdBase, __markDirty, __recoverManual, __pmKey, getSnapshotInfo, restoreSnapshot } from './services/storage.js';
-import { __sbConfigured, __sbSession, __sbSaveSession, __sbAuthToken, __sbSignIn, __sbRefresh, __sbAccessToken, __sbLoadState, __sbSaveState, __sbSignOut } from './services/supabase.js';
+import { __sbConfigured, __sbSession, __sbSaveSession, __sbAuthToken, __sbSignIn, __sbRefresh, __sbAccessToken, __sbLoadState, __sbSaveState, __sbSignOut, __sbResetPasswordForEmail, __sbParseRecoveryFromUrl, __sbVerifyRecoveryToken, __sbUpdatePassword } from './services/supabase.js';
 import { RAW_DATA, RUP_INITIAL, RUP_UNIT_LABELS, __rupPeso, __rupEsc, __rupDescribe, INITIAL_REPAIRS } from './data/seedData.js';
 import { REPAIR_TYPE_COLORS, STATUS_OPTS, STATUS_COLORS, HOUR_THRESHOLDS, getHourStatus, calculateHealthScore, getHealthColor, calculateTotalCost, calculateCostPerHour } from './utils/health.js';
 import { COLS, COLORS, inputStyle, labelStyle, HighlightMatch, scrollOverflowRef, StatusBadge, VoltageDisplay } from './components/ui.jsx';
@@ -164,6 +164,13 @@ import SitesView from './views/Sites.jsx';
       const [loginPassword, setLoginPassword] = useState("");
       const [loginEmail, setLoginEmail] = useState("");
       const [showAdminPassword, setShowAdminPassword] = useState(false);
+      const [recoverySession, setRecoverySession] = useState(() => __sbParseRecoveryFromUrl());
+      const [newAdminPassword, setNewAdminPassword] = useState("");
+      const [confirmAdminPassword, setConfirmAdminPassword] = useState("");
+      const [recoveryBusy, setRecoveryBusy] = useState(false);
+      const [recoveryError, setRecoveryError] = useState("");
+      const [resetBusy, setResetBusy] = useState(false);
+      const [resetNotice, setResetNotice] = useState("");
       const [loginError, setLoginError] = useState("");
       const [auditLog, setAuditLog] = __roUi(() => { try { return JSON.parse(localStorage.getItem("ppcwd_audit") || "[]"); } catch { return []; } });
       React.useEffect(() => { if (currentUser) setReadOnly(currentUser.role === "Guest"); }, [currentUser]);
@@ -358,6 +365,42 @@ import SitesView from './views/Sites.jsx';
           localStorage.setItem("ppcwd_audit", JSON.stringify(next));
           setAuditLog(next);
         } catch {}
+      }
+      async function requestPasswordReset() {
+        const emailEl = typeof document !== "undefined" ? document.getElementById("admin-email") : null;
+        const email = ((emailEl && emailEl.value) || loginEmail || "").trim();
+        if (!__sbConfigured()) { setLoginError("Password reset is unavailable in this copy (cloud authentication not configured)."); return; }
+        if (!email || !email.includes("@")) { setLoginError("Enter your Admin email first, then click Forgot password."); return; }
+        setResetBusy(true); setLoginError(""); setResetNotice("");
+        try {
+          const redirectTo = window.location.origin + window.location.pathname;
+          await __sbResetPasswordForEmail(email, redirectTo);
+          setResetNotice("Reset link sent to " + email + ". Open it in this browser — you will return to this app to set a new password. If no email arrives in a few minutes, check spam (Supabase free email is rate-limited).");
+        } catch (e) {
+          setLoginError("Could not send reset link (" + ((e && e.message) || e) + ").");
+        } finally { setResetBusy(false); }
+      }
+      async function submitRecoveryPassword() {
+        if (!newAdminPassword || newAdminPassword.length < 6) { setRecoveryError("Password must be at least 6 characters."); return; }
+        if (newAdminPassword !== confirmAdminPassword) { setRecoveryError("Passwords do not match."); return; }
+        setRecoveryBusy(true); setRecoveryError("");
+        try {
+          let accessToken = recoverySession && recoverySession.access_token;
+          if (!accessToken && recoverySession && recoverySession.token_hash) {
+            const verified = await __sbVerifyRecoveryToken(recoverySession.token_hash);
+            accessToken = verified.access_token;
+          }
+          if (!accessToken) throw new Error("no recovery token found");
+          const updated = await __sbUpdatePassword(accessToken, newAdminPassword);
+          try { __sbSaveSession(null); } catch (e) {}
+          try { window.history.replaceState(null, "", window.location.pathname); } catch (e) {}
+          setRecoverySession(null); setNewAdminPassword(""); setConfirmAdminPassword("");
+          setLoginRole("Admin");
+          if (updated && updated.email) setLoginEmail(updated.email);
+          setResetNotice("Password updated successfully. Sign in with your new password.");
+        } catch (e) {
+          setRecoveryError("Could not update password (" + ((e && e.message) || e) + "). The reset link may have expired — go back and request a new reset link.");
+        } finally { setRecoveryBusy(false); }
       }
       function doPilotLogout() {
         logAudit("SIGN-OUT", currentUser ? currentUser.name : "");
@@ -3399,6 +3442,24 @@ ${unit ? `
         });
       }, [allRepairs, repairFilter, repairSearch]);
 
+      if (recoverySession) {
+        return (
+          <div style={{ fontFamily: "Calibri, Arial, sans-serif", background: "var(--bg)", minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+            <form style={{ background: "var(--bg2)", border: "1px solid var(--border)", borderTop: "5px solid #f5c518", borderRadius: 14, padding: "34px 38px", width: 440, maxWidth: "94vw", boxShadow: "0 24px 70px rgba(0,0,0,.45)" }} onSubmit={e => { e.preventDefault(); submitRecoveryPassword(); }}>
+              <div style={{ fontSize: 11, letterSpacing: 2, color: "var(--muted)" }}>PUERTO PRINCESA CITY WATER DISTRICT</div>
+              <div style={{ fontSize: 22, fontWeight: 700, color: "var(--text)", margin: "4px 0 2px" }}>Set a new Admin password</div>
+              <p style={{ fontSize: 12, color: "var(--muted)", marginBottom: 20 }}>You arrived from a password reset link. Choose a new, strong password (at least 6 characters) and confirm it. Do not reuse your Firebase or other site passwords.</p>
+              <label style={labelStyle}>New password</label>
+              <input id="recovery-password" name="password" type="password" autoComplete="new-password" autoFocus value={newAdminPassword} onChange={e => { setNewAdminPassword(e.target.value); setRecoveryError(""); }} placeholder="New Admin password" style={{ ...inputStyle, marginBottom: 14 }} />
+              <label style={labelStyle}>Confirm new password</label>
+              <input id="recovery-confirm" name="password_confirm" type="password" autoComplete="new-password" value={confirmAdminPassword} onChange={e => { setConfirmAdminPassword(e.target.value); setRecoveryError(""); }} onKeyDown={e => { if (e.key === "Enter") submitRecoveryPassword(); }} placeholder="Repeat new password" style={{ ...inputStyle, marginBottom: 14 }} />
+              {recoveryError && <div style={{ fontSize: 12, fontWeight: 700, color: "#ef4444", background: "rgba(239,68,68,.1)", border: "1px solid rgba(239,68,68,.4)", borderRadius: 8, padding: "9px 12px", marginBottom: 14 }}>⚠ {recoveryError}</div>}
+              <button type="submit" disabled={recoveryBusy} style={{ width: "100%", padding: "12px", borderRadius: 9, border: "none", background: "#f5c518", color: "#111", fontWeight: 800, fontSize: 14, cursor: recoveryBusy ? "wait" : "pointer", opacity: recoveryBusy ? 0.7 : 1 }}>{recoveryBusy ? "UPDATING..." : "UPDATE PASSWORD"}</button>
+            </form>
+          </div>
+        );
+      }
+
       if (!currentUser) {
         return (
           <div style={{ fontFamily: "Calibri, Arial, sans-serif", background: "var(--bg)", minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
@@ -3428,7 +3489,11 @@ ${unit ? `
                     <label style={labelStyle}>Admin password</label>
                     <button type="button" onClick={() => setShowAdminPassword(v => !v)} style={{ background: "transparent", border: "none", color: "var(--accent)", fontSize: 11, fontWeight: 700, cursor: "pointer", padding: "2px 4px" }}>{showAdminPassword ? "Hide" : "Show"}</button>
                   </div>
-                  <input id="admin-password" name="password" type={showAdminPassword ? "text" : "password"} autoComplete="current-password" autoFocus value={loginPassword} onChange={e => { setLoginPassword(e.target.value); setLoginError(""); }} onInput={e => { setLoginPassword(e.target.value); }} placeholder="Enter Admin password" style={{ ...inputStyle, marginBottom: 14 }} />
+                  <input id="admin-password" name="password" type={showAdminPassword ? "text" : "password"} autoComplete="current-password" autoFocus value={loginPassword} onChange={e => { setLoginPassword(e.target.value); setLoginError(""); }} onInput={e => { setLoginPassword(e.target.value); }} placeholder="Enter Admin password" style={{ ...inputStyle, marginBottom: 6 }} />
+                  <div style={{ textAlign: "right", marginBottom: 12 }}>
+                    <button type="button" onClick={requestPasswordReset} disabled={resetBusy} style={{ background: "transparent", border: "none", color: "var(--accent)", fontSize: 11, fontWeight: 700, cursor: resetBusy ? "wait" : "pointer", padding: "2px 4px" }}>{resetBusy ? "Sending reset link..." : "Forgot password?"}</button>
+                  </div>
+                  {resetNotice && <div style={{ fontSize: 12, color: "#22c55e", background: "rgba(34,197,94,.1)", border: "1px solid rgba(34,197,94,.4)", borderRadius: 8, padding: "9px 12px", marginBottom: 14 }}>{resetNotice}</div>}
                 </>
               )}
               {loginError && <div style={{ fontSize: 12, fontWeight: 700, color: "#ef4444", background: "rgba(239,68,68,.1)", border: "1px solid rgba(239,68,68,.4)", borderRadius: 8, padding: "9px 12px", marginBottom: 14 }}>⚠ {loginError}</div>}

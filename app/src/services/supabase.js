@@ -35,4 +35,36 @@
       if (r.status === 401 || r.status === 403) { var n = await __sbRefresh(); if (n) return __sbSaveState(payload); }
       return r.ok;
     }
+    export async function __sbResetPasswordForEmail(email, redirectTo) {
+      var c = window.__PPCWD_SUPABASE__;
+      var url = c.url.replace(/\/$/, "") + "/auth/v1/recover" + (redirectTo ? "?redirect_to=" + encodeURIComponent(redirectTo) : "");
+      var r = await fetch(url, { method: "POST", headers: { "apikey": c.anonKey, "Content-Type": "application/json" }, body: JSON.stringify({ email: email }) });
+      var d = await r.json().catch(function () { return {}; });
+      if (!r.ok) throw new Error("reset request failed " + r.status + (d.msg ? ": " + d.msg : d.error_code ? ": " + d.error_code : ""));
+      return true;
+    }
+    export function __sbParseRecoveryFromUrl() {
+      try {
+        var hash = (window.location.hash || "").replace(/^#/, "");
+        var hp = new URLSearchParams(hash);
+        if (hp.get("access_token") && hp.get("type") === "recovery") return { access_token: hp.get("access_token"), refresh_token: hp.get("refresh_token") || "" };
+        var qp = new URLSearchParams(window.location.search || "");
+        if (qp.get("token_hash") && qp.get("type") === "recovery") return { token_hash: qp.get("token_hash") };
+        return null;
+      } catch (e) { return null; }
+    }
+    export async function __sbVerifyRecoveryToken(tokenHash) {
+      var c = window.__PPCWD_SUPABASE__;
+      var r = await fetch(c.url.replace(/\/$/, "") + "/auth/v1/verify?token_hash=" + encodeURIComponent(tokenHash) + "&type=recovery", { headers: { "apikey": c.anonKey } });
+      var d = await r.json().catch(function () { return {}; });
+      if (!r.ok || !d.access_token) throw new Error("verify failed " + r.status + (d.msg ? ": " + d.msg : d.error_code ? ": " + d.error_code : ""));
+      return d;
+    }
+    export async function __sbUpdatePassword(accessToken, password) {
+      var c = window.__PPCWD_SUPABASE__;
+      var r = await fetch(c.url.replace(/\/$/, "") + "/auth/v1/user", { method: "PUT", headers: { "apikey": c.anonKey, "Authorization": "Bearer " + accessToken, "Content-Type": "application/json" }, body: JSON.stringify({ password: password }) });
+      var d = await r.json().catch(function () { return {}; });
+      if (!r.ok) throw new Error("password update failed " + r.status + (d.msg ? ": " + d.msg : d.error_code ? ": " + d.error_code : ""));
+      return d;
+    }
     export async function __sbSignOut() { var s = __sbSession(); __sbSaveSession(null); if (!s || !__sbConfigured()) return; try { var c = window.__PPCWD_SUPABASE__; await fetch(c.url.replace(/\/$/, "") + "/auth/v1/logout", { method: "POST", headers: { "apikey": c.anonKey, "Authorization": "Bearer " + s.access_token } }); } catch (e) {} }
