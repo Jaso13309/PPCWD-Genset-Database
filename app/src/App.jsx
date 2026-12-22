@@ -402,13 +402,25 @@ import SitesView from './views/Sites.jsx';
           setRecoveryError("Could not update password (" + ((e && e.message) || e) + "). The reset link may have expired — go back and request a new reset link.");
         } finally { setRecoveryBusy(false); }
       }
+      function clearAdminCredentialFields() {
+        // Remove every trace of Admin email/password: React state AND the actual
+        // DOM/form values (password managers can fill the DOM without state).
+        try {
+          const em = document.getElementById("admin-email");
+          const pw = document.getElementById("admin-password");
+          if (em) em.value = "";
+          if (pw) { pw.value = ""; if (pw.form) pw.form.reset(); }
+        } catch (e) {}
+        setLoginEmail(""); setLoginPassword(""); setShowAdminPassword(false);
+      }
       function doPilotLogout() {
         logAudit("SIGN-OUT", currentUser ? currentUser.name : "");
         __sbSignOut().catch(function () {});
         try { localStorage.removeItem("ppcwd_pilot_user"); } catch {}
+        clearAdminCredentialFields();
         setCurrentUser(null);
         // Never retain Admin credentials in the sign-in form after switching user
-        setLoginEmail(""); setLoginPassword(""); setLoginError(""); setLoginRole("Technician");
+        setLoginEmail(""); setLoginPassword(""); setLoginError(""); setShowAdminPassword(false); setLoginRole("Technician");
       }
       function saveTransfer() {
         if (window.__PPCWD_VIEW_ONLY__ || readOnly) return;
@@ -3474,7 +3486,7 @@ ${unit ? `
               <label style={labelStyle}>Role</label>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 20 }}>
                 {["Technician", "Guest", "Admin"].map(r => (
-                  <button key={r} type="button" onClick={() => { setLoginRole(r); setLoginError(""); setLoginEmail(""); setLoginPassword(""); }} style={{ padding: "8px 14px", borderRadius: 8, fontWeight: 700, cursor: "pointer", border: "1px solid " + (loginRole === r ? "#4db8e8" : "var(--border)"), background: loginRole === r ? "#1e3a4a" : "transparent", color: loginRole === r ? "#4db8e8" : "var(--muted)" }}>{r}</button>
+                  <button key={r} type="button" onClick={() => { clearAdminCredentialFields(); setLoginRole(r); setLoginError(""); setLoginEmail(""); setLoginPassword(""); setShowAdminPassword(false); }} style={{ padding: "8px 14px", borderRadius: 8, fontWeight: 700, cursor: "pointer", border: "1px solid " + (loginRole === r ? "#4db8e8" : "var(--border)"), background: loginRole === r ? "#1e3a4a" : "transparent", color: loginRole === r ? "#4db8e8" : "var(--muted)" }}>{r}</button>
                 ))}
               </div>
               {loginRole === "Admin" && (
@@ -3489,7 +3501,7 @@ ${unit ? `
                     <label style={labelStyle}>Admin password</label>
                     <button type="button" onClick={() => setShowAdminPassword(v => !v)} style={{ background: "transparent", border: "none", color: "var(--accent)", fontSize: 11, fontWeight: 700, cursor: "pointer", padding: "2px 4px" }}>{showAdminPassword ? "Hide" : "Show"}</button>
                   </div>
-                  <input id="admin-password" name="password" type={showAdminPassword ? "text" : "password"} autoComplete="current-password" autoFocus value={loginPassword} onChange={e => { setLoginPassword(e.target.value); setLoginError(""); }} onInput={e => { setLoginPassword(e.target.value); }} placeholder="Enter Admin password" style={{ ...inputStyle, marginBottom: 6 }} />
+                  <input id="admin-password" name="password" type={showAdminPassword ? "text" : "password"} autoComplete="current-password" value={loginPassword} onChange={e => { setLoginPassword(e.target.value); setLoginError(""); }} onInput={e => { setLoginPassword(e.target.value); }} placeholder="Enter Admin password" style={{ ...inputStyle, marginBottom: 6 }} />
                   <div style={{ textAlign: "right", marginBottom: 12 }}>
                     <button type="button" onClick={requestPasswordReset} disabled={resetBusy} style={{ background: "transparent", border: "none", color: "var(--accent)", fontSize: 11, fontWeight: 700, cursor: resetBusy ? "wait" : "pointer", padding: "2px 4px" }}>{resetBusy ? "Sending reset link..." : "Forgot password?"}</button>
                   </div>
