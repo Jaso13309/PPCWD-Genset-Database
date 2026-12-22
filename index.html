@@ -1856,9 +1856,9 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
         if (loginRole === "Admin") {
           const auditAdminFail = (detail) => { try { const entry = { at: new Date().toISOString(), user: ((loginName || "").trim() || (loginEmail || "").trim() || "Admin") + " (Admin)", action: "SIGN-IN FAILED", detail }; const next = [entry, ...JSON.parse(localStorage.getItem("ppcwd_audit") || "[]")].slice(0, 500); localStorage.setItem("ppcwd_audit", JSON.stringify(next)); } catch {} };
           if (__sbConfigured()) {
-            const email = (loginEmail || "").trim();
-            if (!email || !loginPassword) { setLoginError("Enter the Admin email and password."); return; }
-            try { await __sbSignIn(email, loginPassword); }
+            const emailEl = typeof document !== "undefined" ? document.getElementById("admin-email") : null; const pwEl = typeof document !== "undefined" ? document.getElementById("admin-password") : null; const email = ((emailEl && emailEl.value) || loginEmail || "").trim(); const password = (pwEl && pwEl.value) || loginPassword || ""; if (emailEl && emailEl.value !== loginEmail) setLoginEmail(emailEl.value); if (pwEl && pwEl.value !== loginPassword) setLoginPassword(pwEl.value);
+            if (!email || !password) { setLoginError("Enter the Admin email and password."); return; }
+            try { await __sbSignIn(email, password); }
             catch (e) { setLoginError("Admin sign-in failed: the server rejected that email/password."); auditAdminFail("Supabase Admin sign-in rejected"); return; }
           } else {
             setLoginError("Admin sign-in is unavailable in this copy (cloud authentication not configured). Contact Engineering.");
@@ -1880,7 +1880,12 @@ function __roData(init){var r=useState(init);var raw=r[1];var w=React.useCallbac
           setAuditLog(next);
         } catch {}
       }
+      function clearAdminCredentialFields() {
+        try { const em = document.getElementById("admin-email"); const pw = document.getElementById("admin-password"); if (em) em.value = ""; if (pw) { pw.value = ""; if (pw.form) pw.form.reset(); } } catch (e) {}
+        setLoginEmail(""); setLoginPassword("");
+      }
       function doPilotLogout() {
+        clearAdminCredentialFields();
         logAudit("SIGN-OUT", currentUser ? currentUser.name : "");
         __sbSignOut().catch(function () {});
         try { localStorage.removeItem("ppcwd_pilot_user"); } catch {}
@@ -4933,7 +4938,7 @@ ${unit ? `
               <label style={labelStyle}>Role</label>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 20 }}>
                 {["Technician", "Guest", "Admin"].map(r => (
-                  <button key={r} type="button" onClick={() => { setLoginRole(r); setLoginError(""); setLoginEmail(""); setLoginPassword(""); }} style={{ padding: "8px 14px", borderRadius: 8, fontWeight: 700, cursor: "pointer", border: "1px solid " + (loginRole === r ? "#4db8e8" : "var(--border)"), background: loginRole === r ? "#1e3a4a" : "transparent", color: loginRole === r ? "#4db8e8" : "var(--muted)" }}>{r}</button>
+                  <button key={r} type="button" onClick={() => { clearAdminCredentialFields(); setLoginRole(r); setLoginError(""); setLoginEmail(""); setLoginPassword(""); }} style={{ padding: "8px 14px", borderRadius: 8, fontWeight: 700, cursor: "pointer", border: "1px solid " + (loginRole === r ? "#4db8e8" : "var(--border)"), background: loginRole === r ? "#1e3a4a" : "transparent", color: loginRole === r ? "#4db8e8" : "var(--muted)" }}>{r}</button>
                 ))}
               </div>
               {loginRole === "Admin" && (
@@ -4941,11 +4946,11 @@ ${unit ? `
                   {__sbConfigured() && (
                     <>
                       <label style={labelStyle}>Admin email</label>
-                      <input type="email" autoComplete="off" value={loginEmail} onChange={e => { setLoginEmail(e.target.value); setLoginError(""); }} placeholder="admin@example.com" style={{ ...inputStyle, marginBottom: 14 }} />
+                      <input id="admin-email" type="email" autoComplete="off" value={loginEmail} onChange={e => { setLoginEmail(e.target.value); setLoginError(""); }} placeholder="admin@example.com" style={{ ...inputStyle, marginBottom: 14 }} />
                     </>
                   )}
                   <label style={labelStyle}>Admin password</label>
-                  <input type="password" autoComplete="new-password" autoFocus value={loginPassword} onChange={e => { setLoginPassword(e.target.value); setLoginError(""); }} onKeyDown={e => { if (e.key === "Enter") doPilotLogin(); }} placeholder="Enter Admin password" style={{ ...inputStyle, marginBottom: 14 }} />
+                  <input id="admin-password" type="password" autoComplete="new-password" value={loginPassword} onChange={e => { setLoginPassword(e.target.value); setLoginError(""); }} onKeyDown={e => { if (e.key === "Enter") doPilotLogin(); }} placeholder="Enter Admin password" style={{ ...inputStyle, marginBottom: 14 }} />
                 </>
               )}
               {loginError && <div style={{ fontSize: 12, fontWeight: 700, color: "#ef4444", background: "rgba(239,68,68,.1)", border: "1px solid rgba(239,68,68,.4)", borderRadius: 8, padding: "9px 12px", marginBottom: 14 }}>⚠ {loginError}</div>}

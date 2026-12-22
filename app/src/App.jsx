@@ -172,8 +172,21 @@ import SitesView from './views/Sites.jsx';
       const [resetBusy, setResetBusy] = useState(false);
       const [resetNotice, setResetNotice] = useState("");
       const [loginError, setLoginError] = useState("");
+      const [credNonce, setCredNonce] = useState(0);
       const [auditLog, setAuditLog] = __roUi(() => { try { return JSON.parse(localStorage.getItem("ppcwd_audit") || "[]"); } catch { return []; } });
       React.useEffect(() => { if (currentUser) setReadOnly(currentUser.role === "Guest"); }, [currentUser]);
+      // Anti-autofill sweep: browsers/managers may instantly refill saved Admin
+      // credentials when the fields mount. If the user is not interacting with
+      // either field shortly after Admin is selected, clear any auto-posted values.
+      React.useEffect(() => {
+        if (loginRole !== "Admin") return;
+        const t = setTimeout(() => {
+          const ae = document.activeElement;
+          if (ae && (ae.id === "admin-password" || ae.id === "admin-email")) return;
+          clearAdminCredentialFields();
+        }, 600);
+        return () => clearTimeout(t);
+      }, [loginRole]);
       const [showTransfer, setShowTransfer] = useState(false);
       const [showConfig, setShowConfig] = useState(false);
       const [cfgDraft, setCfgDraft] = useState(() => ({ low: HOUR_THRESHOLDS.low, medium: HOUR_THRESHOLDS.medium, high: HOUR_THRESHOLDS.high, overhaulCost: ((JSON.parse(localStorage.getItem("ppcwd_config") || "{}").overhaulCost) || 200000) }));
@@ -411,7 +424,7 @@ import SitesView from './views/Sites.jsx';
           if (em) em.value = "";
           if (pw) { pw.value = ""; if (pw.form) pw.form.reset(); }
         } catch (e) {}
-        setLoginEmail(""); setLoginPassword(""); setShowAdminPassword(false);
+        setLoginEmail(""); setLoginPassword(""); setShowAdminPassword(false); setCredNonce(n => n + 1);
       }
       function doPilotLogout() {
         logAudit("SIGN-OUT", currentUser ? currentUser.name : "");
@@ -3494,14 +3507,14 @@ ${unit ? `
                   {__sbConfigured() && (
                     <>
                       <label style={labelStyle}>Admin email</label>
-                      <input id="admin-email" name="email" type="email" autoComplete="username" value={loginEmail} onChange={e => { setLoginEmail(e.target.value); setLoginError(""); }} onInput={e => { setLoginEmail(e.target.value); }} placeholder="admin@example.com" style={{ ...inputStyle, marginBottom: 14 }} />
+                      <input key={"admin-email-" + credNonce} id="admin-email" name={"email-" + credNonce} type="email" autoComplete="off" value={loginEmail} onChange={e => { setLoginEmail(e.target.value); setLoginError(""); }} onInput={e => { setLoginEmail(e.target.value); }} placeholder="admin@example.com" style={{ ...inputStyle, marginBottom: 14 }} />
                     </>
                   )}
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                     <label style={labelStyle}>Admin password</label>
                     <button type="button" onClick={() => setShowAdminPassword(v => !v)} style={{ background: "transparent", border: "none", color: "var(--accent)", fontSize: 11, fontWeight: 700, cursor: "pointer", padding: "2px 4px" }}>{showAdminPassword ? "Hide" : "Show"}</button>
                   </div>
-                  <input id="admin-password" name="password" type={showAdminPassword ? "text" : "password"} autoComplete="current-password" value={loginPassword} onChange={e => { setLoginPassword(e.target.value); setLoginError(""); }} onInput={e => { setLoginPassword(e.target.value); }} placeholder="Enter Admin password" style={{ ...inputStyle, marginBottom: 6 }} />
+                  <input key={"admin-password-" + credNonce} id="admin-password" name={"password-" + credNonce} type={showAdminPassword ? "text" : "password"} autoComplete="new-password" value={loginPassword} onChange={e => { setLoginPassword(e.target.value); setLoginError(""); }} onInput={e => { setLoginPassword(e.target.value); }} placeholder="Enter Admin password" style={{ ...inputStyle, marginBottom: 6 }} />
                   <div style={{ textAlign: "right", marginBottom: 12 }}>
                     <button type="button" onClick={requestPasswordReset} disabled={resetBusy} style={{ background: "transparent", border: "none", color: "var(--accent)", fontSize: 11, fontWeight: 700, cursor: resetBusy ? "wait" : "pointer", padding: "2px 4px" }}>{resetBusy ? "Sending reset link..." : "Forgot password?"}</button>
                   </div>
