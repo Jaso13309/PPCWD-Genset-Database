@@ -13,7 +13,7 @@
       var gt = (body && body.grant_type) || "password";
       var r = await fetch(c.url.replace(/\/$/, "") + "/auth/v1/token?grant_type=" + encodeURIComponent(gt), { method: "POST", headers: { "apikey": c.anonKey, "Content-Type": "application/json" }, body: JSON.stringify(body) });
       var d = await r.json().catch(function () { return {}; });
-      if (!r.ok || !d.access_token) throw new Error("auth failed " + r.status);
+      if (!r.ok || !d.access_token) throw new Error("auth failed " + r.status + (d.msg ? ": " + d.msg : d.error_code ? ": " + d.error_code : ""));
       var s = { access_token: d.access_token, refresh_token: d.refresh_token || "", expires_at: d.expires_at || (Math.floor(Date.now() / 1000) + (d.expires_in || 3600)), user_email: (d.user && d.user.email) || "", user_id: (d.user && d.user.id) || "" };
       __sbSaveSession(s); return s;
     }

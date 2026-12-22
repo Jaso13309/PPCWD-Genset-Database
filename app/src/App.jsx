@@ -338,7 +338,7 @@ import SitesView from './views/Sites.jsx';
             if (passwordEl && passwordEl.value !== loginPassword) setLoginPassword(passwordEl.value);
             if (!email || !password) { setLoginError("Enter the Admin email and password."); return; }
             try { await __sbSignIn(email, password); }
-            catch (e) { setLoginError("Admin sign-in failed: the server rejected that email/password."); auditAdminFail("Supabase Admin sign-in rejected"); return; }
+            catch (e) { const detail = e && e.message ? String(e.message) : "network/auth error"; setLoginError("Admin sign-in failed (" + detail + "). Please check the credentials; if this persists, verify the account in Supabase Authentication."); auditAdminFail("Supabase Admin sign-in rejected: " + detail); return; }
           } else {
             setLoginError("Admin sign-in is unavailable in this copy (cloud authentication not configured). Contact Engineering.");
             auditAdminFail("Admin sign-in unavailable (cloud not configured)");
