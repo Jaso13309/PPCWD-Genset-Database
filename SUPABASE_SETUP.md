@@ -1,7 +1,7 @@
 # Supabase setup — server-enforced Admin-only writes
 
 The app already contains the Supabase data layer. It stays **dormant** (local mode:
-baked-in data + the `14344` Admin PIN) until `window.__PPCWD_SUPABASE__` in
+baked-in data only; Admin sign-in fails closed) until `window.__PPCWD_SUPABASE__` in
 `index.html` is filled in. Once active:
 
 - Every browser loads the shared `ppcwd_state` row from Supabase on startup
@@ -9,7 +9,8 @@ baked-in data + the `14344` Admin PIN) until `window.__PPCWD_SUPABASE__` in
 - Only a browser signed in to **Supabase Auth as the Admin** can write.
   Postgres Row-Level Security rejects writes from anyone else, so tampering
   with browser localStorage/DevTools cannot grant edit access.
-- Technician / Engineer / Manager / Auditor sign in locally as before, view-only.
+- Technician signs in locally and can log operational records (writes stay on that
+  browser; deletes are Admin-only). Guest is view-only.
 
 ## One-time setup (about 10 minutes)
 
@@ -23,16 +24,17 @@ baked-in data + the `14344` Admin PIN) until `window.__PPCWD_SUPABASE__` in
    for Technician/Engineer/etc.
 5. **Project Settings → API:** copy the **Project URL** and the **anon/public key**.
    ⚠️ Never share the `service_role` key — it bypasses RLS entirely.
-6. Send me: Project URL, anon key, Admin email, and Admin password.
-   I’ll inject them into `index.html` (`window.__PPCWD_SUPABASE__`), test the
-   Admin sign-in + a remote save/read cycle, and redeploy.
+6. Inject the Project URL and anon key into `index.html`
+   (`window.__PPCWD_SUPABASE__`) yourself in your own environment. Never share
+   the Admin password with anyone — enter it only in the Supabase dashboard
+   and the app's own Admin sign-in screen. Then test the Admin sign-in +
+   a remote save/read cycle, and redeploy.
 
 ## Notes
 
-- Weak-password warning was why `14344` is not reused as the Supabase password:
-  a public login endpoint can be brute-forced. Use a long unique password;
-  Supabase also rate-limits auth attempts. The local `14344` PIN remains only
-  for the un-configured fallback mode.
+- Use a long, unique Supabase Admin password: a public login endpoint can be
+  brute-forced, and Supabase rate-limits auth attempts. There is no local
+  PIN fallback — if cloud auth is not configured, Admin sign-in fails closed.
 - Data volume is tiny (~110 KB JSON row) — far inside Supabase free limits.
 - Until step 6 is done, nothing changes for users: the site keeps working in
   local mode with the baked-in 2026-12-15 backup.
